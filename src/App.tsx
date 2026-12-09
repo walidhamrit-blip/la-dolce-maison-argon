@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform, useSpring, AnimatePresence } from 'framer-motion';
 import { ShoppingBag, Heart, Search, X, Plus, Minus, Trash2, Star, ArrowRight, ArrowLeft, ChevronDown, MapPin, Clock, Phone, Mail, Sparkles, Leaf, FlaskConical, Gift, Check, Globe, Menu, Play } from 'lucide-react';
 import { PRODUCTS, COLLECTIONS, TESTIMONIALS, T, type Lang, type Product } from './lib/data';
@@ -54,9 +54,27 @@ export default function App(){
   const { scrollYProgress: heroProg } = useScroll({target:heroRef, offset:['start start','end start']});
   const heroBgY = useTransform(heroProg,[0,1],[0,140]); const heroBgScale = useTransform(heroProg,[0,1],[1,1.18]); const heroTextY = useTransform(heroProg,[0,1],[0,-90]); const heroFade = useTransform(heroProg,[0,0.8],[1,0]);
   const horizRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [horizRange, setHorizRange] = useState(0);
   const { scrollYProgress: horizProg } = useScroll({target:horizRef, offset:['start start','end end']});
-  const horizX = useTransform(horizProg,[0,1],['0vw', ar? '235vw':'-235vw']);
+  // Always translate leftwards (the section is dir="ltr") by the exact measured
+  // track width, so the whole strip is traversed on every screen — no dead,
+  // empty zone at the end of the scroll, in either language.
+  const horizX = useTransform(horizProg, (v) => -v * horizRange);
   const horizBar = useTransform(horizProg,[0,1],[0.08,1]);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = trackRef.current;
+      if (!el) return;
+      setHorizRange(Math.max(0, el.scrollWidth - window.innerWidth));
+    };
+    measure();
+    const t1 = setTimeout(measure, 400);
+    const t2 = setTimeout(measure, 1200);
+    window.addEventListener('resize', measure);
+    if (document.fonts?.ready) document.fonts.ready.then(measure).catch(()=>{});
+    return () => { window.removeEventListener('resize', measure); clearTimeout(t1); clearTimeout(t2); };
+  }, [ar]);
   const storyRef = useRef<HTMLElement>(null);
   const { scrollYProgress: storyProg } = useScroll({target:storyRef, offset:['start end','end start']});
   const storyY1 = useTransform(storyProg,[0,1],[-40,60]); const storyY2 = useTransform(storyProg,[0,1],[70,-50]); const storyImgScale = useTransform(storyProg,[0,1],[1.15,1]);
@@ -107,19 +125,19 @@ export default function App(){
       </header>
 
       {/* HERO — cinematic parallax */}
-      <section id="top" ref={heroRef} className="relative min-h-[92svh] overflow-hidden grain bg-[#17110C] text-white">
-        <motion.div style={{y:heroBgY, scale:heroBgScale}} className="absolute inset-0">
-          <img src="/images/hero-perfume.jpg" alt="La Dolce Maison perfume" className="w-full h-full object-cover opacity-90"/>
-          <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/25 to-[#17110C]"/>
-          <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-transparent to-black/20"/>
+      <section id="top" ref={heroRef} className="relative min-h-[100svh] overflow-hidden grain bg-[#2A0E14] text-white">
+        <motion.div style={{y:heroBgY, scale:heroBgScale}} className="absolute inset-x-0 -top-[15%] -bottom-[15%]">
+          <img src="/images/hero-door.jpg" alt="La Dolce Maison perfume" className="w-full h-full object-cover object-[72%_center]"/>
+          <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/10 to-[#2A0E14]/85"/>
+          <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/10 to-transparent rtl:bg-gradient-to-l"/>
         </motion.div>
         <motion.div style={{y:heroTextY, opacity:heroFade}} className="relative z-10 max-w-7xl mx-auto px-5 md:px-10 pt-[12vh] pb-24 flex flex-col items-start">
           <motion.div initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} transition={{delay:0.2,duration:0.8}} className="flex items-center gap-3 text-[#E9D9B8] text-[11px] md:text-xs tracking-[0.38em] uppercase">
             <span className="w-10 h-px bg-[#C6A15B]"/> {t('heroKicker')}
           </motion.div>
-          <h1 className="font-display leading-[0.88] mt-6 text-[19vw] sm:text-[15vw] lg:text-[150px]">
-            <span className="block overflow-hidden"><motion.span initial={{y:'110%'}} animate={{y:0}} transition={{delay:0.35,duration:1,ease:[0.22,1,0.36,1]}} className="block">{t('heroTitle1')}</motion.span></span>
-            <span className="block overflow-hidden"><motion.span initial={{y:'110%'}} animate={{y:0}} transition={{delay:0.5,duration:1,ease:[0.22,1,0.36,1]}} className="block italic text-shimmer pb-2">{t('heroTitle2')}</motion.span></span>
+          <h1 className={`font-display mt-6 ${ar ? 'leading-[1.45] text-[16vw] sm:text-[13vw] lg:text-[132px]' : 'leading-[0.9] text-[19vw] sm:text-[15vw] lg:text-[150px]'}`}>
+            <span className="block overflow-hidden"><motion.span initial={{y:'115%'}} animate={{y:0}} transition={{delay:0.35,duration:1,ease:[0.22,1,0.36,1]}} className={`block ${ar ? 'pt-[0.14em] pb-[0.3em]' : ''}`}>{t('heroTitle1')}</motion.span></span>
+            <span className="block overflow-hidden"><motion.span initial={{y:'115%'}} animate={{y:0}} transition={{delay:0.5,duration:1,ease:[0.22,1,0.36,1]}} className={`block italic text-shimmer ${ar ? 'pt-[0.12em] pb-[0.34em]' : 'pb-2'}`}>{t('heroTitle2')}</motion.span></span>
           </h1>
           <motion.p initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} transition={{delay:0.85,duration:0.9}} className="mt-5 max-w-xl text-base md:text-xl text-white/85 font-light leading-relaxed">{t('heroSub')}</motion.p>
           <motion.div initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} transition={{delay:1.05,duration:0.9}} className="mt-9 flex flex-wrap gap-4">
@@ -147,20 +165,20 @@ export default function App(){
       </div>
 
       {/* COLLECTIONS — horizontal cinematic scroll */}
-      <section id="collections" ref={horizRef} className="relative h-[340vh] bg-[#1C1611] text-[#FBF7F0]" dir="ltr">
-        <div className="sticky top-0 h-screen overflow-hidden flex flex-col justify-center">
-          <div className="max-w-7xl mx-auto w-full px-5 md:px-10 pt-10 flex flex-wrap items-end justify-between gap-4">
-            <div dir={ar?'rtl':'ltr'}><p className="text-[#C6A15B] tracking-[0.35em] text-xs uppercase">{t('collectionsKicker')}</p><h2 className="font-display text-4xl md:text-5xl mt-3">{t('collectionsTitle')}</h2></div>
-            <p className="max-w-sm text-white/60 text-sm leading-relaxed" dir={ar?'rtl':'ltr'}>{t('collectionsSub')}</p>
+      <section id="collections" ref={horizRef} style={{height:`calc(100svh + ${horizRange}px)`}} className="relative bg-[#1C1611] text-[#FBF7F0]" dir="ltr">
+        <div className="sticky top-0 h-svh overflow-hidden flex flex-col justify-center">
+          <div className="max-w-7xl mx-auto w-full px-5 md:px-10 pt-6 md:pt-10 flex flex-wrap items-end justify-between gap-3 md:gap-4">
+            <div dir={ar?'rtl':'ltr'}><p className="text-[#C6A15B] tracking-[0.35em] text-xs uppercase">{t('collectionsKicker')}</p><h2 className="font-display text-3xl sm:text-4xl md:text-5xl mt-2 md:mt-3">{t('collectionsTitle')}</h2></div>
+            <p className="max-w-sm text-white/60 text-sm leading-relaxed hidden sm:block" dir={ar?'rtl':'ltr'}>{t('collectionsSub')}</p>
           </div>
-          <motion.div style={{x:horizX}} className="flex gap-5 md:gap-8 px-5 md:px-10 mt-7 items-stretch will-change-transform">
+          <motion.div ref={trackRef} style={{x:horizX}} className="flex gap-5 md:gap-8 px-5 md:px-10 mt-5 md:mt-7 items-stretch will-change-transform">
             <div className="w-[78vw] sm:w-[52vw] lg:w-[34vw] shrink-0 flex flex-col justify-center pe-2" dir={ar?'rtl':'ltr'}>
               <p className="font-display italic text-2xl text-[#E9D9B8] leading-snug">{ar?'«العطر هو الذاكرة التي نختار أن نحملها.»':'“Perfume is the memory we choose to carry.”'}</p>
               <p className="text-xs tracking-[0.3em] uppercase text-white/40 mt-5">{ar?'مرّر للأسفل — تُفتح المجموعات كفصل سينمائي':'Keep scrolling — the collections unfold like a film'}</p>
               <div className="h-px bg-white/15 mt-8 relative overflow-hidden"><motion.div style={{scaleX:horizBar}} className="absolute inset-0 bg-[#C6A15B] origin-left"/></div>
             </div>
             {COLLECTIONS.map((c,i)=>(
-              <button key={c.id} onClick={()=>{setFilter(c.id); document.getElementById('boutique')?.scrollIntoView({behavior:'smooth'});}} className="group relative w-[78vw] sm:w-[52vw] lg:w-[34vw] h-[46vh] lg:h-[50vh] shrink-0 rounded-[28px] overflow-hidden text-start shadow-2xl">
+              <button key={c.id} onClick={()=>{setFilter(c.id); document.getElementById('boutique')?.scrollIntoView({behavior:'smooth'});}} className="group relative w-[78vw] sm:w-[52vw] lg:w-[34vw] h-[38vh] sm:h-[44vh] lg:h-[50vh] shrink-0 rounded-[28px] overflow-hidden text-start shadow-2xl">
                 <img src={c.img} alt={c[lang==='en'?'en':'ar']} className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-[1400ms]"/>
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent"/>
                 <span className="absolute top-5 start-5 font-display italic text-5xl text-white/35">0{i+1}</span>
