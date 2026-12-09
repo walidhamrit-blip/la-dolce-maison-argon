@@ -23,7 +23,7 @@ export default defineConfig(async ({ mode }) => {
     define: processEnvDefines,
     server: {
       host: true,
-      allowedHosts: true,
+      allowedHosts: true as const,
     },
   };
 })
