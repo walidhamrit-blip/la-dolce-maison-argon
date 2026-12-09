@@ -1,0 +1,27 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Jost:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Amiri:ital,wght@0,400;0,700;1,400&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+html { scroll-behavior: smooth; }
+body { font-family: 'Jost', sans-serif; background: #FBF7F0; color: #1C1611; overflow-x: hidden; }
+.font-display { font-family: 'Cormorant Garamond', 'Times New Roman', serif; }
+.font-body { font-family: 'Jost', sans-serif; }
+[dir="rtl"] body, [dir="rtl"] .font-body { font-family: 'Noto Naskh Arabic', 'Jost', sans-serif; }
+[dir="rtl"] .font-display { font-family: 'Amiri', 'Noto Naskh Arabic', serif; letter-spacing: 0 !important; }
+[dir="rtl"] { letter-spacing: 0; }
+::selection { background: #C6A15B; color: #fff; }
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-track { background: #EFE7DA; }
+::-webkit-scrollbar-thumb { background: #C6A15B; border-radius: 99px; border: 2px solid #EFE7DA; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.animate-marquee { animation: marquee 28s linear infinite; }
+.animate-marquee-rev { animation: marquee 36s linear infinite reverse; }
+@keyframes floaty { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-14px) rotate(1deg); } }
+.animate-floaty { animation: floaty 6s ease-in-out infinite; }
+@keyframes shimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
+.text-shimmer { background: linear-gradient(110deg,#C6A15B 20%,#F3E2B8 40%,#C6A15B 60%); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 4s linear infinite; }
+@keyframes pulse-ring { 0% { transform: scale(0.9); opacity: .7; } 100% { transform: scale(1.8); opacity: 0; } }
+.grain::after { content:""; position:absolute; inset:0; pointer-events:none; opacity:.06; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+input,select,textarea { outline: none; }
