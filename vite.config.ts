@@ -6,10 +6,12 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig(async ({ mode }) => {
   const plugins = [react(), tailwindcss()];
   try {
-    // @ts-ignore
-    const m = await import('./.vite-source-tags.js');
+    const optionalPlugin = './.vite-source-tags.js';
+    const m = await import(optionalPlugin);
     plugins.push(m.sourceTags());
-  } catch {}
+  } catch {
+    // The optional preview plugin is not part of the production repository.
+  }
 
   const env = loadEnv(mode, process.cwd(), ['VITE_', 'NEXT_PUBLIC_']);
   const processEnvDefines: Record<string, string> = {};

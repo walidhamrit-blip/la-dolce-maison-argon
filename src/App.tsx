@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform, useSpring, AnimatePresence } from 'framer-motion';
-import { ShoppingBag, Heart, Search, X, Plus, Minus, Trash2, Star, ArrowRight, ArrowLeft, ChevronDown, MapPin, Clock, Phone, Mail, Sparkles, Leaf, FlaskConical, Gift, Check, Globe, Menu, Play } from 'lucide-react';
+import { ShoppingBag, Heart, Search, X, Plus, Minus, Trash2, Star, ArrowRight, ArrowLeft, ChevronDown, MapPin, Sparkles, Leaf, FlaskConical, Gift, Check, Globe, Menu, Play } from 'lucide-react';
 import { PRODUCTS, COLLECTIONS, TESTIMONIALS, T, type Lang, type Product } from './lib/data';
 
 type CartItem = { id: number; size: '50' | '100'; qty: number };
@@ -16,26 +16,22 @@ export default function App(){
   const [lang, setLang] = useState<Lang>('en');
   const ar = lang === 'ar';
   const t = (k:string) => T[k]?.[lang] || k;
-  const [cart, setCart] = useState<CartItem[]>([{id:5,size:'100',qty:1}]);
+  const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [quick, setQuick] = useState<Product|null>(null);
   const [quickSize, setQuickSize] = useState<'50'|'100'>('100');
-  const [wish, setWish] = useState<Set<number>>(new Set([2]));
+  const [wish, setWish] = useState<Set<number>>(new Set());
   const [filter, setFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [layer, setLayer] = useState<'top'|'heart'|'base'>('heart');
   const [toast, setToast] = useState('');
   const [menu, setMenu] = useState(false);
-  const [ordered, setOrdered] = useState(false);
-  const [email, setEmail] = useState(''); const [subscribed, setSubscribed] = useState(false);
-  const [booked, setBooked] = useState(false);
   const [testi, setTesti] = useState(0);
   const [quizStep, setQuizStep] = useState(0); const [quizAns, setQuizAns] = useState<string[]>([]);
 
   useEffect(()=>{ document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr'; },[ar]);
   useEffect(()=>{ const id=setInterval(()=>setTesti(i=>(i+1)%TESTIMONIALS.length),5200); return ()=>clearInterval(id); },[]);
   useEffect(()=>{ if(!toast) return; const id=setTimeout(()=>setToast(''),2800); return ()=>clearTimeout(id); },[toast]);
-  useEffect(()=>{ if(quick) setQuickSize('100'); },[quick]);
 
   const cartCount = cart.reduce((s,c)=>s+c.qty,0);
   const subtotal = cart.reduce((s,c)=>{ const p=PRODUCTS.find(x=>x.id===c.id); return s+(p?priceFor(p,c.size)*c.qty:0); },0);
@@ -45,7 +41,8 @@ export default function App(){
     setCart(prev=>{ const ex=prev.find(c=>c.id===id&&c.size===size); if(ex) return prev.map(c=>c.id===id&&c.size===size?{...c,qty:c.qty+1}:c); return [...prev,{id,size,qty:1}]; });
     const p=PRODUCTS.find(x=>x.id===id); showToast(ar?`أُضيف ${p?.name.ar} إلى السلة`:`${p?.name.en} added to your cart`);
   };
-  const toggleWish=(id:number)=>{ setWish(prev=>{ const n=new Set(prev); n.has(id)?n.delete(id):n.add(id); return n; }); };
+  const toggleWish=(id:number)=>{ setWish(prev=>{ const n=new Set(prev); if(n.has(id)) n.delete(id); else n.add(id); return n; }); };
+  const openQuick=(product:Product)=>{ setQuickSize('100'); setQuick(product); };
 
   const filtered = PRODUCTS.filter(p=> (filter==='all'||p.cat===filter) && (p.name.en.toLowerCase().includes(search.toLowerCase())||p.name.ar.includes(search)||p.desc.en.toLowerCase().includes(search.toLowerCase())) );
 
@@ -96,7 +93,7 @@ export default function App(){
 
       {/* Announcement */}
       <div className="bg-[#1C1611] text-[#E9D9B8] text-[11px] md:text-xs tracking-[0.22em] uppercase text-center py-2.5 px-4 relative z-40">
-        <span className="hidden sm:inline">{ar?'شحن مجاني فوق ١٥٠$ · تغليف هدايا ذهبي في طرابلس':'Complimentary shipping over $150 · Gold gift wrapping in Tripoli'}</span><span className="sm:hidden">{ar?'شحن مجاني فوق ١٥٠$':'Free shipping over $150'}</span>
+        <span>{ar?'عرض توضيحي — المحتوى والأسعار غير مؤكدة والطلب غير متاح حالياً':'Demonstration only — content and prices unverified; ordering unavailable'}</span>
       </div>
 
       {/* Nav */}
@@ -149,7 +146,7 @@ export default function App(){
           </motion.div>
         </motion.div>
         {/* floating bottle card */}
-        <motion.button onClick={()=>setQuick(PRODUCTS[0])} initial={{opacity:0,x:60}} animate={{opacity:1,x:0}} transition={{delay:1.2,duration:1}} className="hidden md:flex absolute bottom-24 end-10 z-10 items-center gap-4 bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/25 rounded-2xl p-3 pe-5 text-start shadow-2xl">
+        <motion.button onClick={()=>openQuick(PRODUCTS[0])} initial={{opacity:0,x:60}} animate={{opacity:1,x:0}} transition={{delay:1.2,duration:1}} className="hidden md:flex absolute bottom-24 end-10 z-10 items-center gap-4 bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/25 rounded-2xl p-3 pe-5 text-start shadow-2xl">
           <img src="/images/collection-oud.jpg" className="w-16 h-20 object-cover rounded-xl" alt="Oud Impérial"/>
           <span><span className="block text-[10px] tracking-[0.3em] uppercase text-[#E9D9B8]">{ar?'الأكثر مبيعاً':'Bestseller'}</span><span className="font-display text-xl block mt-1">{PRODUCTS[0].name[lang]}</span><span className="text-[#E9D9B8] text-sm">{fmt(PRODUCTS[0].price)} · 100ml</span></span>
           <span className="w-9 h-9 rounded-full bg-[#C6A15B] grid place-items-center shrink-0"><Play size={14} className="fill-white"/></span>
@@ -210,7 +207,7 @@ export default function App(){
           <AnimatePresence mode="popLayout">
           {filtered.map((p,i)=>(
             <motion.article layout key={p.id} initial={{opacity:0,y:30,scale:0.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,scale:0.9}} transition={{duration:0.55,delay:i*0.04}} className="group bg-white rounded-[24px] overflow-hidden border border-black/5 shadow-[0_10px_40px_rgba(28,22,17,0.06)] hover:shadow-[0_24px_60px_rgba(28,22,17,0.16)] hover:-translate-y-1.5 transition-all duration-500">
-              <div className="relative aspect-[4/5] overflow-hidden cursor-pointer" onClick={()=>setQuick(p)}>
+              <div className="relative aspect-[4/5] overflow-hidden cursor-pointer" onClick={()=>openQuick(p)}>
                 <img src={p.img} alt={p.name[lang]} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-[1200ms]" loading="lazy"/>
                 <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"/>
                 {p.badge&&<span className="absolute top-4 start-4 bg-[#C6A15B] text-white text-[11px] font-semibold tracking-wider uppercase px-3 py-1.5 rounded-full shadow-lg">{p.badge[lang]}</span>}
@@ -220,7 +217,7 @@ export default function App(){
               </div>
               <div className="p-5">
                 <div className="flex items-center justify-between text-[11px] tracking-[0.22em] uppercase text-[#B9975B]"><span>{t(p.cat)}</span><span className="flex items-center gap-1 text-black/50 normal-case tracking-normal"><Star size={12} className="fill-[#C6A15B] text-[#C6A15B]"/>{p.rating} ({p.reviews})</span></div>
-                <h3 className="font-display text-2xl mt-2 leading-tight cursor-pointer hover:text-[#B9975B] transition-colors" onClick={()=>setQuick(p)}>{p.name[lang]}</h3>
+                <h3 className="font-display text-2xl mt-2 leading-tight cursor-pointer hover:text-[#B9975B] transition-colors" onClick={()=>openQuick(p)}>{p.name[lang]}</h3>
                 <p className="text-sm text-black/55 leading-relaxed mt-2 line-clamp-2 min-h-[42px]">{p.desc[lang]}</p>
                 <div className="flex items-center gap-1 mt-3" aria-label="intensity">{[1,2,3,4,5].map(n=><span key={n} className={`h-1.5 rounded-full ${n<=p.intensity?'bg-[#C6A15B]':'bg-black/10'}`} style={{width: 14+n*3}}/>) }<span className="text-[11px] text-black/40 ms-2">{t('intensity')}</span></div>
                 <div className="flex items-end justify-between mt-4">
@@ -337,14 +334,9 @@ export default function App(){
         <div className="relative max-w-7xl mx-auto px-5 md:px-10 grid lg:grid-cols-2 gap-12">
           <Reveal><p className="text-[#C6A15B] tracking-[0.35em] text-xs uppercase">{t('visitKicker')}</p><h2 className="font-display text-5xl md:text-6xl mt-4">{t('visitTitle')}</h2>
             <div className="space-y-5 mt-9 text-white/80">
-              <p className="flex gap-4"><MapPin className="text-[#C6A15B] shrink-0 mt-1"/><span className="whitespace-pre-line leading-relaxed">{t('visitAddr')}</span></p>
-              <p className="flex gap-4"><Clock className="text-[#C6A15B] shrink-0 mt-1"/><span className="whitespace-pre-line leading-relaxed">{t('hours')}</span></p>
-              <p className="flex gap-4 items-center" dir="ltr"><span className="flex gap-4"><Phone className="text-[#C6A15B]"/><span>+961 06 000 000</span></span></p>
-              <p className="flex gap-4 items-center"><Mail className="text-[#C6A15B]"/> bonjour@ladolcemaison.tl</p>
-            </div>
-            <div className="flex flex-wrap gap-3 mt-9">
-              <a href="https://www.google.com/maps/search/?api=1&query=Al+Mina+Tripoli+Lebanon" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 bg-[#C6A15B] hover:bg-[#E9D9B8] hover:text-black text-white px-6 py-3.5 rounded-full text-sm font-semibold transition-colors"><MapPin size={16}/>{t('directions')}</a>
-              <button onClick={()=>{setBooked(true); showToast(ar?'تم حجز جلسة التذوق — سنتصل بكم':'Private tasting booked — we will call you');}} className="inline-flex items-center gap-2 border border-white/40 hover:bg-white/10 px-6 py-3.5 rounded-full text-sm transition-colors">{booked?<Check size={16} className="text-[#C6A15B]"/>:null}{booked?(ar?'محجوزة ✓':'Booked ✓'):t('book')}</button>
+              <p className="flex gap-4"><MapPin className="text-[#C6A15B] shrink-0 mt-1"/><span>{ar?'طرابلس، ليبيا':'Tripoli, Libya'}</span></p>
+              <p>{ar?'بيانات التواصل والعنوان وساعات العمل قيد التأكيد.':'Contact details, address and opening hours are awaiting confirmation.'}</p>
+              <p>{ar?'الحجز غير متاح حالياً.':'Bookings are currently unavailable.'}</p>
             </div>
           </Reveal>
           <div className="grid sm:grid-cols-2 gap-4 content-start">
@@ -356,22 +348,18 @@ export default function App(){
       {/* Newsletter */}
       <section className="max-w-3xl mx-auto px-5 py-24 text-center">
         <Reveal><Sparkles className="mx-auto text-[#B9975B]" size={28}/><h2 className="font-display text-5xl mt-5">{t('newsletterTitle')}</h2><p className="text-black/55 mt-4 leading-relaxed">{t('newsletterSub')}</p></Reveal>
-        {subscribed ? <motion.div initial={{opacity:0,scale:0.95}} animate={{opacity:1,scale:1}} className="mt-8 inline-flex items-center gap-3 bg-[#1C1611] text-white px-7 py-4 rounded-full"><Check className="text-[#C6A15B]"/>{ar?'أهلاً بكم في الدار — تحققوا من بريدكم':'Welcome to the Maison — check your inbox'}</motion.div> :
-        <form onSubmit={e=>{e.preventDefault(); if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) setSubscribed(true); else showToast(ar?'يرجى إدخال بريد صحيح':'Please enter a valid email');}} className="mt-8 flex flex-col sm:flex-row gap-3 max-w-lg mx-auto">
-          <input value={email} onChange={e=>setEmail(e.target.value)} placeholder={t('emailPh')} className="flex-1 bg-white border border-black/15 rounded-full px-6 py-3.5 text-sm focus:border-[#B9975B]" dir="ltr"/>
-          <button className="bg-[#C6A15B] hover:bg-[#1C1611] text-white px-8 py-3.5 rounded-full text-sm tracking-widest uppercase font-semibold transition-colors">{t('subscribe')}</button>
-        </form>}
+        <p className="mt-8 text-sm text-black/60">{ar?'الاشتراك غير متاح حالياً.':'Newsletter subscriptions are currently unavailable.'}</p>
       </section>
 
       {/* Footer */}
       <footer className="bg-[#17110C] text-white/70 pt-16 pb-8">
         <div className="max-w-7xl mx-auto px-5 md:px-10">
           <div className="flex flex-col md:flex-row justify-between gap-10 pb-12 border-b border-white/10">
-            <div className="max-w-sm"><div className="font-display text-2xl tracking-[0.18em] text-white">LA DOLCE <span className="italic text-[#C6A15B]">MAISON</span></div><p className="text-sm leading-relaxed mt-4">{t('footerAbout')}</p><p className="font-display italic text-lg text-[#E9D9B8] mt-4">Tripoli · {ar?'الشمال':'North Lebanon'} · Mediterranean Sea</p></div>
+            <div className="max-w-sm"><div className="font-display text-2xl tracking-[0.18em] text-white">LA DOLCE <span className="italic text-[#C6A15B]">MAISON</span></div><p className="text-sm leading-relaxed mt-4">{t('footerAbout')}</p><p className="font-display italic text-lg text-[#E9D9B8] mt-4">Tripoli · {ar?'ليبيا':'Libya'}</p></div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-10 text-sm">
               <div><h4 className="text-white tracking-widest uppercase text-xs mb-4">{t('navShop')}</h4><ul className="space-y-2.5">{cats.slice(1).map(c=><li key={c}><button onClick={()=>{setFilter(c);document.getElementById('boutique')?.scrollIntoView({behavior:'smooth'});}} className="hover:text-[#C6A15B]">{t(c)}</button></li>)}</ul></div>
               <div><h4 className="text-white tracking-widest uppercase text-xs mb-4">{ar?'الدار':'Maison'}</h4><ul className="space-y-2.5">{navLinks.map(l=><li key={l.href}><a href={l.href} className="hover:text-[#C6A15B]">{l.label}</a></li>)}</ul></div>
-              <div><h4 className="text-white tracking-widest uppercase text-xs mb-4">{ar?'تواصل':'Contact'}</h4><ul className="space-y-2.5"><li dir="ltr" className="text-end rtl:text-start">+961 06 000 000</li><li>bonjour@ladolcemaison.tl</li><li>{ar?'الميناء، طرابلس':'Al-Mina, Tripoli'}</li></ul></div>
+              <div><h4 className="text-white tracking-widest uppercase text-xs mb-4">{ar?'تواصل':'Contact'}</h4><p>{ar?'بيانات التواصل قيد التأكيد':'Contact details awaiting confirmation'}</p></div>
             </div>
           </div>
           <div className="flex flex-col sm:flex-row justify-between gap-3 pt-7 text-xs text-white/40"><span>© 2026 La Dolce Maison — Tripoli. {ar?'كل الحقوق محفوظة.':'All rights reserved.'}</span><span>{ar?'صُنع بحب على ضفاف المتوسط':'Crafted with love on the Mediterranean shore'} ✦</span></div>
@@ -412,8 +400,7 @@ export default function App(){
         <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[85] bg-black/60 backdrop-blur-sm" onClick={()=>setCartOpen(false)}/>
         <motion.aside initial={{x: ar?-420:420}} animate={{x:0}} exit={{x: ar?-420:420}} transition={{type:'spring',stiffness:300,damping:32}} className="fixed top-0 bottom-0 z-[86] w-full max-w-[420px] bg-[#FBF7F0] shadow-2xl flex flex-col" style={{insetInlineEnd:0}}>
           <div className="flex items-center justify-between p-6 border-b border-black/10"><h3 className="font-display text-3xl">{t('yourCart')} <span className="text-base text-[#B9975B]">({cartCount})</span></h3><button onClick={()=>setCartOpen(false)} className="w-9 h-9 rounded-full border border-black/15 grid place-items-center hover:rotate-90 transition-transform" aria-label={t('close')}><X size={18}/></button></div>
-          {ordered ? <div className="flex-1 grid place-items-center p-8 text-center"><motion.div initial={{scale:0.8,opacity:0}} animate={{scale:1,opacity:1}}><span className="mx-auto w-20 h-20 rounded-full bg-[#C6A15B] grid place-items-center text-white shadow-xl"><Check size={34}/></span><p className="font-display text-3xl mt-6 leading-snug">{t('orderDone')}</p><button onClick={()=>{setOrdered(false);setCartOpen(false);}} className="mt-7 bg-[#1C1611] text-white px-7 py-3 rounded-full text-sm tracking-widest uppercase">{ar?'متابعة التسوق':'Continue shopping'}</button></motion.div></div>
-          : cart.length===0 ? <div className="flex-1 grid place-items-center p-8 text-center"><div><ShoppingBag size={44} className="mx-auto text-black/25"/><p className="text-black/50 mt-4">{t('emptyCart')}</p><a href="#boutique" onClick={()=>setCartOpen(false)} className="inline-block mt-6 bg-[#C6A15B] text-white px-6 py-3 rounded-full text-sm font-semibold">{t('heroCta')}</a></div></div>
+          {cart.length===0 ? <div className="flex-1 grid place-items-center p-8 text-center"><div><ShoppingBag size={44} className="mx-auto text-black/25"/><p className="text-black/50 mt-4">{t('emptyCart')}</p><a href="#boutique" onClick={()=>setCartOpen(false)} className="inline-block mt-6 bg-[#C6A15B] text-white px-6 py-3 rounded-full text-sm font-semibold">{t('heroCta')}</a></div></div>
           : <>
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               <AnimatePresence>{cart.map(item=>{ const p=PRODUCTS.find(x=>x.id===item.id)!; const key=`${item.id}-${item.size}`; return (
@@ -430,10 +417,10 @@ export default function App(){
                 </motion.div>);})}</AnimatePresence>
             </div>
             <div className="p-6 border-t border-black/10 bg-white/60">
-              <div className="flex justify-between text-sm text-black/55"><span>{t('shipping')}</span><span className="text-[#B9975B] font-semibold">{subtotal>=150?(ar?'مجاني':'FREE'):'—'}</span></div>
-              <div className="h-1.5 bg-black/8 bg-black/10 rounded-full mt-3 overflow-hidden"><motion.div className="h-full bg-[#C6A15B] rounded-full" animate={{width:`${Math.min(100,(subtotal/150)*100)}%`}}/></div>
+              <div className="flex justify-between text-sm text-black/55"><span>{ar?'التوصيل':'Delivery'}</span><span>{ar?'غير محدد':'Not configured'}</span></div>
               <div className="flex justify-between items-end mt-5"><span className="tracking-widest uppercase text-xs text-black/50">{t('subtotal')}</span><span className="font-display text-3xl font-semibold">{fmt(subtotal)}</span></div>
-              <button onClick={()=>{setOrdered(true); setCart([]);}} className="w-full mt-5 bg-[#1C1611] hover:bg-[#C6A15B] text-white py-4 rounded-full font-semibold tracking-widest uppercase text-sm transition-colors">{t('checkout')}</button>
+              <p className="mt-4 text-sm text-black/60" role="status">{ar?'الطلب غير متاح حالياً. الأسعار المعروضة غير مؤكدة.':'Ordering is currently unavailable. Displayed prices are unverified.'}</p>
+              <button disabled className="w-full mt-5 bg-[#1C1611]/50 text-white py-4 rounded-full font-semibold tracking-widest uppercase text-sm cursor-not-allowed">{t('checkout')}</button>
             </div>
           </>}
         </motion.aside>
