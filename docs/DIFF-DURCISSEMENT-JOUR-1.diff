@@ -1,0 +1,478 @@
+# Comparaison locale avec les copies de début de mission. Fichiers non suivis : ce n’est pas un diff Git de HEAD.
+--- a/supabase/migrations/202612090001_initial_schema.sql
++++ b/supabase/migrations/202612090001_initial_schema.sql
+@@ -3,8 +3,13 @@
+ -- Les transactions de commande, le suivi et les écritures admin ne sont PAS implémentés.
+ 
+ create schema if not exists private;
+-revoke all on schema private from public, anon, authenticated;
++revoke all on schema private from public, anon, authenticated, service_role;
+ grant usage on schema private to authenticated;
++-- Seulement les défauts par schéma et pour le rôle qui exécute cette migration.
++-- Les défauts globaux et ceux d'autres propriétaires nécessitent une revue séparée.
++alter default privileges in schema private revoke all on tables from public, anon, authenticated, service_role;
++alter default privileges in schema private revoke all on sequences from public, anon, authenticated, service_role;
++alter default privileges in schema private revoke all on functions from public, anon, authenticated, service_role;
+ 
+ -- Les administrateurs ne peuvent pas se déclarer eux-mêmes. Attribution manuelle
+ -- réservée à un opérateur de confiance après création du projet autorisée.
+@@ -14,7 +19,7 @@
+   created_at timestamptz not null default now()
+ );
+ alter table private.admin_members enable row level security;
+-revoke all on private.admin_members from public, anon, authenticated;
++revoke all on private.admin_members from public, anon, authenticated, service_role;
+ 
+ create function private.is_admin() returns boolean
+ language sql stable security definer set search_path = ''
+@@ -25,7 +30,7 @@
+        where user_id = auth.uid() and enabled
+      );
+ $$;
+-revoke all on function private.is_admin() from public, anon, authenticated;
++revoke all on function private.is_admin() from public, anon, authenticated, service_role;
+ grant execute on function private.is_admin() to authenticated;
+ 
+ create table public.categories (
+@@ -53,10 +58,18 @@
+   price_minor bigint not null check (price_minor between 0 and 1000000000000),
+   currency_code text not null check (currency_code ~ '^[A-Z]{3}$'),
+   currency_exponent smallint not null check (currency_exponent between 0 and 6),
+-  stock_quantity integer not null default 0 check (stock_quantity >= 0),
+   is_active boolean not null default false,
+   created_at timestamptz not null default now()
+ );
++
++-- Le stock exact n'existe plus dans la table publique, même si un rôle
++-- hérite d'un SELECT intégral sur celle-ci. Pas de politique RLS client.
++create table private.variant_stock (
++  variant_id uuid primary key references public.product_variants(id) on delete restrict,
++  stock_quantity integer not null check (stock_quantity >= 0)
++);
++alter table private.variant_stock enable row level security;
++revoke all on private.variant_stock from public, anon, authenticated, service_role;
+ 
+ create table public.delivery_zones (
+   id uuid primary key default gen_random_uuid(),
+@@ -174,7 +187,7 @@
+   return new;
+ end;
+ $$;
+-revoke all on function private.guard_order() from public, anon, authenticated;
++revoke all on function private.guard_order() from public, anon, authenticated, service_role;
+ create trigger orders_guard before insert or update or delete on public.orders
+ for each row execute function private.guard_order();
+ 
+@@ -198,7 +211,7 @@
+   return new;
+ end;
+ $$;
+-revoke all on function private.log_order_status() from public, anon, authenticated;
++revoke all on function private.log_order_status() from public, anon, authenticated, service_role;
+ create trigger orders_log_status after insert or update on public.orders
+ for each row execute function private.log_order_status();
+ 
+@@ -209,7 +222,7 @@
+   raise exception 'Historique de commande non modifiable';
+ end;
+ $$;
+-revoke all on function private.guard_history() from public, anon, authenticated;
++revoke all on function private.guard_history() from public, anon, authenticated, service_role;
+ create trigger order_history_guard before update or delete on public.order_status_history
+ for each row execute function private.guard_history();
+ 
+@@ -226,7 +239,7 @@
+   from public, anon, authenticated, service_role;
+ 
+ grant select on public.categories, public.products, public.delivery_zones to anon, authenticated;
+--- Ne jamais accorder SELECT sur stock_quantity aux rôles navigateur.
++-- La quantité exacte ne se trouve pas sur cette table publique.
+ grant select (id, product_id, name, price_minor, currency_code, currency_exponent, is_active, created_at)
+   on public.product_variants to anon, authenticated;
+ -- Les empreintes de suivi et d'idempotence ne sont pas lisibles par le client admin.
+@@ -267,10 +280,11 @@
+ -- explicites constituent donc une barrière critique, à tester sur Supabase réel.
+ create view public.catalog_variants with (security_barrier = true) as
+ select v.id, v.product_id, v.name, v.price_minor, v.currency_code,
+-       v.currency_exponent, (v.stock_quantity > 0) as available
++       v.currency_exponent, (coalesce(s.stock_quantity, 0) > 0) as available
+ from public.product_variants v
+ join public.products p on p.id = v.product_id
+ join public.categories c on c.id = p.category_id
++left join private.variant_stock s on s.variant_id = v.id
+ where v.is_active and p.is_active and c.is_active;
+ revoke all on public.catalog_variants from public, anon, authenticated, service_role;
+ grant select on public.catalog_variants to anon, authenticated;
+@@ -284,10 +298,11 @@
+   if not private.is_admin() then
+     raise exception 'Accès administrateur requis';
+   end if;
+-  return query select v.id, v.stock_quantity from public.product_variants v;
+-end;
+-$$;
+-revoke all on function private.admin_stock() from public, anon, authenticated;
++  return query select v.id, s.stock_quantity
++    from public.product_variants v left join private.variant_stock s on s.variant_id = v.id;
++end;
++$$;
++revoke all on function private.admin_stock() from public, anon, authenticated, service_role;
+ grant execute on function private.admin_stock() to authenticated;
+ 
+ -- Toutes les mutations de statut utilisent l'identité JWT admin avec MFA.
+@@ -369,3 +384,100 @@
+ end;
+ $$;
+ revoke all on function private.validate_order_request(jsonb) from public, anon, authenticated, service_role;
++
++-- Vérification fail-closed des droits effectifs, y compris par héritage.
++-- Exécuter la migration entière dans une transaction. Ne révoque aucun rôle tiers.
++do $$
++declare
++  role_client oid;
++  role_privilegie oid;
++begin
++  for role_client in select oid from pg_catalog.pg_roles where rolname in ('anon', 'authenticated') loop
++    -- Une adhésion à un rôle superutilisateur, BYPASSRLS ou propriétaire permet
++    -- de contourner les protections, notamment via SET ROLE.
++    for role_privilegie in
++      select oid from pg_catalog.pg_roles
++      where rolsuper or rolbypassrls or oid = (select relowner from pg_catalog.pg_class where oid = 'private.variant_stock'::regclass)
++    loop
++      if pg_catalog.pg_has_role(role_client, role_privilegie, 'MEMBER') then
++        raise exception 'Rôle client membre d’un rôle privilégié : configuration non sûre';
++      end if;
++    end loop;
++  end loop;
++  -- Un rôle peut parfois être utilisable via SET ROLE sans héritage immédiat.
++  -- Refuser aussi les droits détenus par tout rôle membre accessible.
++  if exists (
++    select 1
++    from pg_catalog.pg_roles client
++    join pg_catalog.pg_roles parent on parent.oid <> client.oid
++      and pg_catalog.pg_has_role(client.oid, parent.oid, 'MEMBER')
++    where client.rolname in ('anon', 'authenticated', 'service_role')
++      and (
++        pg_catalog.has_schema_privilege(parent.oid, 'private', 'USAGE')
++        or pg_catalog.has_schema_privilege(parent.oid, 'private', 'CREATE')
++        or exists (
++          select 1 from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p(priv)
++          where pg_catalog.has_table_privilege(parent.oid, 'private.variant_stock', p.priv)
++             or pg_catalog.has_table_privilege(parent.oid, 'private.admin_members', p.priv)
++        )
++        or exists (
++          select 1 from unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) p(priv)
++          where pg_catalog.has_any_column_privilege(parent.oid, 'private.variant_stock', p.priv)
++             or pg_catalog.has_any_column_privilege(parent.oid, 'private.admin_members', p.priv)
++        )
++        or exists (
++          select 1 from unnest(array[
++            'private.is_admin()', 'private.admin_stock()',
++            'private.change_order_status(uuid,text,text,text,boolean)',
++            'private.validate_order_request(jsonb)', 'private.guard_order()',
++            'private.log_order_status()', 'private.guard_history()'
++          ]) f(signature)
++          where pg_catalog.has_function_privilege(parent.oid, f.signature, 'EXECUTE')
++        )
++      )
++  ) then
++    raise exception 'Privilèges inattendus sur un rôle membre : configuration non sûre';
++  end if;
++  if pg_catalog.has_schema_privilege('anon', 'private', 'USAGE')
++     or pg_catalog.has_schema_privilege('anon', 'private', 'CREATE')
++     or pg_catalog.has_schema_privilege('authenticated', 'private', 'CREATE')
++     or pg_catalog.has_schema_privilege('service_role', 'private', 'USAGE')
++     or pg_catalog.has_schema_privilege('service_role', 'private', 'CREATE') then
++    raise exception 'Privilèges hérités inattendus sur le schéma private';
++  end if;
++  if exists (
++    select 1 from unnest(array['anon', 'authenticated', 'service_role']) as r(role_name)
++    cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) as p(priv)
++    where pg_catalog.has_table_privilege(r.role_name, 'private.variant_stock', p.priv)
++       or pg_catalog.has_table_privilege(r.role_name, 'private.admin_members', p.priv)
++  ) then
++    raise exception 'Privilèges hérités inattendus sur les tables privées';
++  end if;
++  if exists (
++    select 1 from unnest(array['anon', 'authenticated', 'service_role']) as r(role_name)
++    cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) as p(priv)
++    where pg_catalog.has_any_column_privilege(r.role_name, 'private.variant_stock', p.priv)
++       or pg_catalog.has_any_column_privilege(r.role_name, 'private.admin_members', p.priv)
++  ) then
++    raise exception 'Privilèges hérités inattendus sur les colonnes privées';
++  end if;
++  if exists (
++    select 1 from unnest(array['anon', 'service_role']) as r(role_name)
++    cross join unnest(array[
++      'private.is_admin()', 'private.admin_stock()',
++      'private.change_order_status(uuid,text,text,text,boolean)',
++      'private.validate_order_request(jsonb)', 'private.guard_order()',
++      'private.log_order_status()', 'private.guard_history()'
++    ]) as f(signature)
++    where pg_catalog.has_function_privilege(r.role_name, f.signature, 'EXECUTE')
++  ) or exists (
++    select 1 from unnest(array[
++      'private.validate_order_request(jsonb)', 'private.guard_order()',
++      'private.log_order_status()', 'private.guard_history()'
++    ]) as f(signature)
++    where pg_catalog.has_function_privilege('authenticated', f.signature, 'EXECUTE')
++  ) then
++    raise exception 'Privilèges hérités inattendus sur les fonctions privées';
++  end if;
++end;
++$$;
+--- a/tests/schema.test.mjs
++++ b/tests/schema.test.mjs
+@@ -34,7 +34,7 @@
+     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+   `);
+   if (beforeMigration) await db.exec(beforeMigration);
+-  await db.exec(migration);
++  try { await db.exec(migration); } catch (error) { await db.close(); throw error; }
+   await db.exec(`
+     insert into auth.users (id) values ('${adminId}'), ('${userId}');
+     insert into private.admin_members (user_id, enabled) values ('${adminId}', true);
+@@ -44,8 +44,9 @@
+     insert into public.products (id, category_id, name, is_active) values
+       ('${productId}', '${categoryId}', 'Article fictif', true),
+       ('${hiddenProductId}', '${hiddenCategoryId}', 'Article caché', true);
+-    insert into public.product_variants (id, product_id, name, price_minor, currency_code, currency_exponent, stock_quantity, is_active)
+-      values ('${variantId}', '${productId}', 'Variante fictive', 1250, 'LYD', 3, 2, true);
++    insert into public.product_variants (id, product_id, name, price_minor, currency_code, currency_exponent, is_active)
++      values ('${variantId}', '${productId}', 'Variante fictive', 1250, 'LYD', 3, true);
++    insert into private.variant_stock (variant_id, stock_quantity) values ('${variantId}', 2);
+     insert into public.delivery_zones (id, name, fee_minor, currency_code, currency_exponent, is_active)
+       values ('${zoneId}', 'Zone fictive', 100, 'LYD', 3, true);
+   `);
+@@ -77,8 +78,8 @@
+       assert.deepEqual((await db.query('select id from public.products')).rows.map(r => r.id), [productId]);
+       assert.deepEqual((await db.query('select id from public.product_variants')).rows.map(r => r.id), [variantId]);
+       await assert.rejects(db.query('select * from public.orders'), /permission denied/i);
+-      await assert.rejects(db.query('select stock_quantity from public.product_variants'), /permission denied/i);
+-      await assert.rejects(db.query('select * from public.product_variants'), /permission denied/i);
++      await assert.rejects(db.query('select stock_quantity from public.product_variants'), /does not exist/i);
++      assert.equal(Object.hasOwn((await db.query('select * from public.product_variants')).rows[0], 'stock_quantity'), false);
+       assert.deepEqual((await db.query('select id, available from public.catalog_variants')).rows, [{ id: variantId, available: true }]);
+       await assert.rejects(db.query('select stock_quantity from public.catalog_variants'), /does not exist/i);
+       await assert.rejects(db.query('select * from private.admin_stock()'), /permission denied/i);
+@@ -88,7 +89,7 @@
+     await asRole(db, 'authenticated', { sub: userId, aal: 'aal2' }, async () => {
+       assert.equal((await db.query('select id from public.orders')).rows.length, 0);
+       assert.equal((await db.query('select id from public.order_status_history')).rows.length, 0);
+-      await assert.rejects(db.query("update public.product_variants set stock_quantity = 99"), /permission denied/i);
++      await assert.rejects(db.query("update private.variant_stock set stock_quantity = 99"), /permission denied/i);
+       await assert.rejects(db.query('select * from private.admin_stock()'), /administrateur requis/i);
+       await assert.rejects(db.query('insert into private.admin_members (user_id, enabled) values ($1, true)', [userId]), /permission denied/i);
+     });
+@@ -133,7 +134,7 @@
+     assert.equal(snapshot.items_snapshot[0].unit_minor, 1250);
+     assert.equal(snapshot.subtotal_minor, 1250);
+     await assert.rejects(db.query('delete from public.orders where id = $1', [orderId]), /interdite/i);
+-    await assert.rejects(db.query('update public.product_variants set stock_quantity = -1'), /check constraint/i);
++    await assert.rejects(db.query('update private.variant_stock set stock_quantity = -1'), /check constraint/i);
+     await assert.rejects(insertFixtureOrder(db, '00000000-0000-4000-8000-000000000502', 'TEST-00002', '44', '22'), /unique/i);
+     await asRole(db, 'service_role', {}, async () => {
+       await assert.rejects(db.query("update public.orders set order_status = 'confirmed' where id = $1", [orderId]), /permission denied/i);
+@@ -266,10 +267,10 @@
+ test('disponibilité publique booléenne et exclusion des brouillons', async () => {
+   const db = await setup();
+   try {
+-    await db.query('update public.product_variants set stock_quantity = 0 where id = $1', [variantId]);
++    await db.query('update private.variant_stock set stock_quantity = 0 where variant_id = $1', [variantId]);
+     await asRole(db, 'anon', {}, async () => {
+       assert.deepEqual((await db.query('select id, available from public.catalog_variants')).rows, [{ id: variantId, available: false }]);
+-      await assert.rejects(db.query('select stock_quantity from public.product_variants'), /permission denied/i);
++      await assert.rejects(db.query('select stock_quantity from public.product_variants'), /does not exist/i);
+       await assert.rejects(db.query('select stock_quantity from public.catalog_variants'), /does not exist/i);
+     });
+     await db.query('update public.product_variants set is_active = false where id = $1', [variantId]);
+@@ -399,7 +400,7 @@
+         has_schema_privilege(r, 'private', 'USAGE') as private_usage,
+         has_table_privilege(r, 'public.orders', 'INSERT') as order_insert,
+         has_table_privilege(r, 'public.orders', 'UPDATE') as order_update,
+-        has_column_privilege(r, 'public.product_variants', 'stock_quantity', 'SELECT') as exact_stock,
++        has_table_privilege(r, 'private.variant_stock', 'SELECT') as exact_stock,
+         has_table_privilege(r, 'public.catalog_variants', 'SELECT') as catalog_view,
+         has_function_privilege(r, 'private.admin_stock()', 'EXECUTE') as stock_fn,
+         has_function_privilege(r, 'private.change_order_status(uuid,text,text,text,boolean)', 'EXECUTE') as status_fn,
+@@ -408,30 +409,49 @@
+     assert.deepEqual(rows, [
+       { role: 'anon', private_usage: false, order_insert: false, order_update: false, exact_stock: false, catalog_view: true, stock_fn: false, status_fn: false, validate_fn: false },
+       { role: 'authenticated', private_usage: true, order_insert: false, order_update: false, exact_stock: false, catalog_view: true, stock_fn: true, status_fn: true, validate_fn: false },
+-      { role: 'service_role', private_usage: false, order_insert: false, order_update: false, exact_stock: true, catalog_view: false, stock_fn: false, status_fn: false, validate_fn: false },
++      { role: 'service_role', private_usage: false, order_insert: false, order_update: false, exact_stock: false, catalog_view: false, stock_fn: false, status_fn: false, validate_fn: false },
+     ]);
+   } finally { await db.close(); }
+ });
+ 
+-test('contre-exemple : un rôle hérité peut restaurer le droit SELECT sur le stock', async () => {
++test('héritage SELECT public : aucune colonne de stock exact pour anon et authenticated', async () => {
+   const db = await setup(`
+     create role inherited_access nologin;
+-    grant inherited_access to anon;
++    grant inherited_access to anon, authenticated;
+     alter default privileges in schema public grant select on tables to inherited_access;
+   `);
+   try {
+-    assert.equal((await db.query("select has_column_privilege('anon', 'public.product_variants', 'stock_quantity', 'SELECT') as allowed")).rows[0].allowed, true);
+-    await asRole(db, 'anon', {}, async () => {
+-      const rows = (await db.query('select stock_quantity from public.product_variants')).rows;
+-      assert.deepEqual(rows, [{ stock_quantity: 2 }]);
+-    });
+-  } finally { await db.close(); }
+-});
+-
+-test('contre-exemple : grants préexistants et défauts de fonctions peuvent subsister pour service_role', async () => {
++    for (const role of ['anon', 'authenticated']) {
++      await asRole(db, role, role === 'authenticated' ? { sub: userId, aal: 'aal2' } : {}, async () => {
++        await assert.rejects(db.query('select stock_quantity from public.product_variants'), /does not exist/i);
++        assert.equal(Object.hasOwn((await db.query('select * from public.product_variants')).rows[0], 'stock_quantity'), false);
++        assert.deepEqual((await db.query('select id, available from public.catalog_variants')).rows, [{ id: variantId, available: true }]);
++        await assert.rejects(db.query('select stock_quantity from private.variant_stock'), /permission denied/i);
++      });
++    }
++    await asRole(db, 'authenticated', { sub: adminId, aal: 'aal2' }, async () => {
++      assert.deepEqual((await db.query('select * from private.admin_stock()')).rows, [{ variant_id: variantId, stock_quantity: 2 }]);
++    });
++  } finally { await db.close(); }
++});
++
++test('droits ajoutés après migration sur la table privée : RLS masque toujours les lignes clients', async () => {
++  const db = await setup(`create role inherited_access nologin; grant inherited_access to anon, authenticated;`);
++  try {
++    // Simule une erreur ultérieure : les ACL seules ne sont plus sûres ; RLS reste active.
++    await db.exec('grant usage on schema private to inherited_access; grant select on private.variant_stock to inherited_access');
++    for (const role of ['anon', 'authenticated']) {
++      await asRole(db, role, role === 'authenticated' ? { sub: userId, aal: 'aal2' } : {}, async () => {
++        assert.equal((await db.query('select stock_quantity from private.variant_stock')).rows.length, 0);
++      });
++    }
++  } finally { await db.close(); }
++});
++
++test('grants explicites service_role préexistants et défauts privés sont révoqués', async () => {
+   const db = await setup(`
+     create schema private;
+-    grant usage on schema private to service_role;
++    grant usage, create on schema private to service_role;
+     alter default privileges in schema private grant execute on functions to service_role;
+   `);
+   try {
+@@ -440,9 +460,95 @@
+       has_function_privilege('service_role', 'private.admin_stock()', 'EXECUTE') as stock_execute,
+       has_function_privilege('service_role', 'private.guard_history()', 'EXECUTE') as trigger_execute,
+       has_function_privilege('service_role', 'private.change_order_status(uuid,text,text,text,boolean)', 'EXECUTE') as status_execute`)).rows[0];
+-    assert.deepEqual(row, { schema_usage: true, stock_execute: true, trigger_execute: true, status_execute: false });
++    assert.deepEqual(row, { schema_usage: false, stock_execute: false, trigger_execute: false, status_execute: false });
+     await asRole(db, 'service_role', {}, async () => {
+-      await assert.rejects(db.query('select * from private.admin_stock()'), /administrateur requis/i);
+-    });
+-  } finally { await db.close(); }
+-});
++      await assert.rejects(db.query('select * from private.admin_stock()'), /permission denied/i);
++    });
++  } finally { await db.close(); }
++});
++
++test('privilèges privés hérités : la migration refuse la configuration au lieu de la laisser passer', async () => {
++  await assert.rejects(setup(`
++    create schema private;
++    create role inherited_access nologin;
++    grant inherited_access to service_role;
++    grant usage on schema private to inherited_access;
++    alter default privileges in schema private grant execute on functions to inherited_access;
++  `), /privilèges (hérités|inattendus)/i);
++});
++
++test('adhésion à un rôle BYPASSRLS : la migration échoue avant utilisation', async () => {
++  await assert.rejects(setup(`
++    create role privileged_access nologin bypassrls;
++    grant privileged_access to anon;
++  `), /rôle client membre d’un rôle privilégié/i);
++});
++
++test('défaut PostgreSQL global : EXECUTE public futur nécessite une révocation explicite', async () => {
++  const db = await setup();
++  try {
++    await db.exec("create function private.future_probe() returns boolean language sql as $$ select true $$");
++    assert.equal((await db.query("select has_function_privilege('authenticated','private.future_probe()','EXECUTE') as ok")).rows[0].ok, true);
++    await db.exec('revoke all on function private.future_probe() from public, anon, authenticated, service_role');
++    assert.equal((await db.query("select has_function_privilege('authenticated','private.future_probe()','EXECUTE') as ok")).rows[0].ok, false);
++  } finally { await db.close(); }
++});
++
++test('stock non configuré : indisponible publiquement mais inconnu pour admin, jamais inventé', async () => {
++  const db = await setup();
++  try {
++    await db.query('delete from private.variant_stock where variant_id = $1', [variantId]);
++    await asRole(db, 'anon', {}, async () => {
++      assert.deepEqual((await db.query('select id, available from public.catalog_variants')).rows, [{ id: variantId, available: false }]);
++    });
++    await asRole(db, 'authenticated', { sub: adminId, aal: 'aal2' }, async () => {
++      assert.deepEqual((await db.query('select * from private.admin_stock()')).rows, [{ variant_id: variantId, stock_quantity: null }]);
++    });
++    await assert.rejects(db.query('insert into private.variant_stock (variant_id) values ($1)', [variantId]), /not-null/i);
++  } finally { await db.close(); }
++});
++
++test('un SELECT hérité sur les nouvelles tables privées fait refuser la migration', async () => {
++  await assert.rejects(setup(`
++    create schema private;
++    create role inherited_access nologin;
++    grant inherited_access to authenticated;
++    alter default privileges in schema private grant select on tables to inherited_access;
++  `), /privilèges (hérités|inattendus)/i);
++});
++
++
++test('rôle membre sans héritage immédiat mais SET ROLE possible : migration refusée', async () => {
++  await assert.rejects(setup(`
++    create schema private;
++    create role inherited_access nologin;
++    grant inherited_access to anon with inherit false, set true;
++    grant usage on schema private to inherited_access;
++  `), /privilèges inattendus sur un rôle membre/i);
++});
++
++test('échec fail-closed dans une transaction explicite : aucune table créée et droits antérieurs préservés', async () => {
++  const db = new PGlite();
++  try {
++    await db.exec(`
++      create role anon nologin;
++      create role authenticated nologin;
++      create role service_role nologin bypassrls;
++      create role inherited_access nologin;
++      grant inherited_access to service_role;
++      create schema private;
++      grant usage on schema private to inherited_access;
++      create schema auth;
++      create table auth.users (id uuid primary key);
++      create function auth.jwt() returns jsonb language sql as $$ select '{}'::jsonb $$;
++      create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
++    `);
++    await db.exec('begin');
++    await assert.rejects(db.exec(migration), /privilèges inattendus sur un rôle membre/i);
++    await db.exec('rollback');
++    const state = (await db.query(`select to_regclass('public.categories') is null as no_categories,
++      to_regclass('private.variant_stock') is null as no_stock,
++      has_schema_privilege('service_role', 'private', 'USAGE') as original_usage`)).rows[0];
++    assert.deepEqual(state, { no_categories: true, no_stock: true, original_usage: true });
++  } finally { await db.close(); }
++});
+--- a/docs/CORRECTIONS-JOUR-1.md
++++ b/docs/CORRECTIONS-JOUR-1.md
+@@ -4,9 +4,13 @@
+ 
+ ## A. Stock et accès
+ 
+-`public.catalog_variants` fournit les champs du catalogue publié et un booléen `available`, calculé à partir du stock. Ses conditions explicites excluent les variantes, produits et catégories inactifs. Cette vue s'exécute avec les droits de son propriétaire : ces filtres sont essentiels ; ne pas changer son propriétaire ou sa définition sans revue. La quantité exacte n'y figure pas. Sur la table `public.product_variants`, les rôles `anon` et `authenticated` ne peuvent sélectionner que des colonnes explicitement autorisées, excluant `stock_quantity` ; `select *` est donc refusé. Le futur catalogue doit utiliser la vue et non supposer que `select *` sur la table fonctionne.
++Le stock exact se trouve dans `private.variant_stock`, qui a RLS activée sans politique client ; il n'existe aucune colonne de quantité sur `public.product_variants`. Même si `anon` ou `authenticated` hérite de `SELECT` sur la table publique, ce stock ne s'y trouve pas. `public.catalog_variants` fournit un booléen `available`, calculé à partir du stock, et exclut les variantes, produits et catégories inactifs. Une variante sans stock configuré est indisponible publiquement, mais son stock est `NULL` pour l'administrateur : on ne fabrique pas une quantité zéro. La vue utilise les droits de son propriétaire ; ses filtres et la protection de son propriétaire sont essentiels. `security_barrier` ne remplace pas RLS.
+ 
+-La fonction privée `private.admin_stock()` permet théoriquement à un administrateur actif avec JWT `aal2` de lire les stocks. Elle n'est pas une API de panneau et le schéma privé ne doit pas être exposé dans PostgREST. L'intégration future devra utiliser une voie serveur vérifiant l'identité réelle, les droits et la révocation. `service_role` conserve des droits privilégiés sur le catalogue et contourne RLS ; ne jamais placer cette clé dans le navigateur, ni dans les variables `VITE_` ou `NEXT_PUBLIC_`. La suppression de l'accès direct à la quantité n'est vérifiée qu'en SQL PGlite simulé, pas via une API Supabase réelle.
++La fonction privée `private.admin_stock()` permet théoriquement à un administrateur actif avec JWT `aal2` de lire les stocks ; elle retourne aussi les variantes sans stock configuré. Elle n'est pas une API de panneau et le schéma privé ne doit pas être exposé dans PostgREST. Aucune opération d'écriture de stock n'est implémentée. L'intégration future devra utiliser une voie serveur vérifiant l'identité réelle, les droits et la révocation. `service_role` contourne RLS et conserve des droits privilégiés sur le catalogue, mais n'a pas d'accès direct accordé au stock privé. Ne jamais placer sa clé dans le navigateur, ni dans les variables `VITE_` ou `NEXT_PUBLIC_`.
++
++La migration révoque explicitement les droits directs de `PUBLIC`, `anon`, `authenticated` et `service_role` sur le schéma privé, les tables et les fonctions concernées, puis réaccorde seulement l'accès aux fonctions admin nécessaires. Un contrôle de fin refuse des droits effectifs hérités inattendus sur ces objets ou une appartenance client à un rôle superutilisateur, BYPASSRLS ou propriétaire du stock. L'ensemble doit s'exécuter dans une transaction ; la migration ne corrige pas les appartenances et droits de rôles tiers. L'état doit aussi être surveillé après la migration : ses vérifications ne s'exécutent pas en permanence. Les tests locaux montrent que RLS masque les lignes si un `SELECT` est ajouté ensuite à un rôle non privilégié, mais un propriétaire ou rôle BYPASSRLS reste capable de contourner RLS.
++
++Les privilèges par défaut par schéma sont révoqués seulement pour le rôle qui exécute la migration et les quatre rôles cités. Ils ne couvrent ni les défauts globaux ni ceux d'autres propriétaires : en particulier, une future fonction PostgreSQL peut recevoir `EXECUTE` de `PUBLIC` par défaut. Chaque future fonction privée doit révoquer explicitement ces droits dans la même transaction et ses privilèges effectifs doivent être testés ; toute modification globale des défauts exige une revue séparée. La séparation et les contrôles ne sont testés qu'en PGlite simulé, pas via l'API Supabase réelle.
+ 
+ ## B. Contrat de la future création de commande
+ 

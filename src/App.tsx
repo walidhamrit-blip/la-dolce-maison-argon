@@ -1,16 +1,30 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform, useSpring, AnimatePresence } from 'framer-motion';
 import { ShoppingBag, Heart, Search, X, Plus, Minus, Trash2, Star, ArrowRight, ArrowLeft, ChevronDown, MapPin, Sparkles, Leaf, FlaskConical, Gift, Check, Globe, Menu, Play } from 'lucide-react';
-import { PRODUCTS, COLLECTIONS, TESTIMONIALS, T, type Lang, type Product } from './lib/data';
+import { COLLECTIONS, TESTIMONIALS, T, type Lang } from './lib/data';
+import { catalogSource } from './lib/catalog/demo-source';
+import { filterDemoProducts, toDemoView, type DemoViewProduct } from './lib/catalog/demo-view';
+import type { CatalogLoadState, Category } from './lib/catalog/model';
 
-type CartItem = { id: number; size: '50' | '100'; qty: number };
-const priceFor = (p: Product, size: '50'|'100') => size === '50' ? Math.round(p.price * 0.7) : p.price;
+type CartItem = { id: string; size: '50' | '100'; qty: number };
+const priceFor = (p: DemoViewProduct, size: '50'|'100') => size === '50' ? p.demoPrice50 : p.price;
 const fmt = (n: number) => `$${n.toLocaleString()}`;
 
 function Reveal({children, delay=0, y=36, className=''}:{children:React.ReactNode; delay?:number; y?:number; className?:string}){
   return <motion.div initial={{opacity:0, y}} whileInView={{opacity:1,y:0}} viewport={{once:true, margin:'-60px'}} transition={{duration:0.9, delay, ease:[0.22,1,0.36,1]}} className={className}>{children}</motion.div>;
 }
 
+function CartToast({message, cartLabel, onOpenCart, inDrawer=false}:{message:string; cartLabel:string; onOpenCart:()=>void; inDrawer?:boolean}){
+  return <motion.div initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} exit={{opacity:0,y:16}} role="status" className={`${inDrawer?'shrink-0 self-center mx-4 mb-4 max-w-[calc(100%-2rem)]':'fixed bottom-6 left-1/2 -translate-x-1/2 z-[95] max-w-[92vw]'} bg-[#1C1611] text-white ps-4 pe-6 py-3.5 rounded-full shadow-2xl flex items-center gap-3 text-sm w-max`}><span className="w-7 h-7 rounded-full bg-[#C6A15B] grid place-items-center shrink-0"><Check size={15}/></span><span className="min-w-0">{message}</span><button onClick={onOpenCart} className="text-[#E9D9B8] font-semibold shrink-0 underline underline-offset-2">{cartLabel}</button></motion.div>;
+}
+
+export function RatingStars({rating}:{rating:number}){
+  return <span className="flex gap-0.5">{[1,2,3,4,5].map(s=><Star key={s} size={15} className={s<=rating?'fill-[#C6A15B] text-[#C6A15B]':'fill-none text-[#C6A15B]'}/>)}</span>;
+}
+
+export function QuizUnavailable({message, retryLabel, onRetry}:{message:string; retryLabel:string; onRetry:()=>void}){
+  return <div><p role="status">{message}</p><button onClick={onRetry} className="mt-6 px-5 py-3 rounded-full border border-black/20 text-sm hover:border-[#B9975B]">{retryLabel}</button></div>;
+}
 
 export default function App(){
   const [lang, setLang] = useState<Lang>('en');
@@ -18,9 +32,11 @@ export default function App(){
   const t = (k:string) => T[k]?.[lang] || k;
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const [quick, setQuick] = useState<Product|null>(null);
+  const [quick, setQuick] = useState<DemoViewProduct|null>(null);
+  const [catalog, setCatalog] = useState<CatalogLoadState<readonly DemoViewProduct[]>>({ status: 'loading' });
+  const [categories, setCategories] = useState<readonly Category[]>([]);
   const [quickSize, setQuickSize] = useState<'50'|'100'>('100');
-  const [wish, setWish] = useState<Set<number>>(new Set());
+  const [wish, setWish] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [layer, setLayer] = useState<'top'|'heart'|'base'>('heart');
@@ -29,22 +45,44 @@ export default function App(){
   const [testi, setTesti] = useState(0);
   const [quizStep, setQuizStep] = useState(0); const [quizAns, setQuizAns] = useState<string[]>([]);
 
+  useEffect(() => {
+    let active = true;
+    async function loadCatalog() {
+      try {
+        const [products, categoryResult] = await Promise.all([catalogSource.getProducts(), catalogSource.getCategories()]);
+        if (!active) return;
+        if (products.status === 'error' || categoryResult.status === 'error') {
+          setCatalog({ status: 'error', issues: ['Catalogue de démonstration invalide ou indisponible'] });
+          return;
+        }
+        setCategories(categoryResult.status === 'ready' ? categoryResult.data : []);
+        setCatalog(products.status === 'ready' ? toDemoView(products.data) : { status: 'empty' });
+      } catch {
+        if (active) setCatalog({ status: 'error', issues: ['Catalogue de démonstration indisponible'] });
+      }
+    }
+    void loadCatalog();
+    return () => { active = false; };
+  }, []);
   useEffect(()=>{ document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr'; },[ar]);
   useEffect(()=>{ const id=setInterval(()=>setTesti(i=>(i+1)%TESTIMONIALS.length),5200); return ()=>clearInterval(id); },[]);
   useEffect(()=>{ if(!toast) return; const id=setTimeout(()=>setToast(''),2800); return ()=>clearTimeout(id); },[toast]);
 
+  const PRODUCTS = catalog.status === 'ready' ? catalog.data : [];
   const cartCount = cart.reduce((s,c)=>s+c.qty,0);
   const subtotal = cart.reduce((s,c)=>{ const p=PRODUCTS.find(x=>x.id===c.id); return s+(p?priceFor(p,c.size)*c.qty:0); },0);
 
   const showToast=(msg:string)=>setToast(msg);
-  const addToCart=(id:number,size:'50'|'100'='100')=>{
+  const addToCart=(id:string,size:'50'|'100'='100')=>{
+    const product = PRODUCTS.find(item => item.id === id);
+    if (!product) return;
     setCart(prev=>{ const ex=prev.find(c=>c.id===id&&c.size===size); if(ex) return prev.map(c=>c.id===id&&c.size===size?{...c,qty:c.qty+1}:c); return [...prev,{id,size,qty:1}]; });
     const p=PRODUCTS.find(x=>x.id===id); showToast(ar?`أُضيف ${p?.name.ar} إلى السلة`:`${p?.name.en} added to your cart`);
   };
-  const toggleWish=(id:number)=>{ setWish(prev=>{ const n=new Set(prev); if(n.has(id)) n.delete(id); else n.add(id); return n; }); };
-  const openQuick=(product:Product)=>{ setQuickSize('100'); setQuick(product); };
+  const toggleWish=(id:string)=>{ setWish(prev=>{ const n=new Set(prev); if(n.has(id)) n.delete(id); else n.add(id); return n; }); };
+  const openQuick=(product:DemoViewProduct)=>{ setQuickSize('100'); setQuick(product); };
 
-  const filtered = PRODUCTS.filter(p=> (filter==='all'||p.cat===filter) && (p.name.en.toLowerCase().includes(search.toLowerCase())||p.name.ar.includes(search)||p.desc.en.toLowerCase().includes(search.toLowerCase())) );
+  const filtered = filterDemoProducts(PRODUCTS, filter, search);
 
   // Cinematic scroll refs
   const heroRef = useRef<HTMLElement>(null);
@@ -80,11 +118,12 @@ export default function App(){
   const layerContent = { top:{title:t('topNotes'), desc:t('topDesc'), items: ar?['برغموت كلابريا','نيرولي','زعفران','ملح البحر']:['Calabrian Bergamot','Neroli','Saffron','Sea Salt'], time: ar?'٠–١٥ دقيقة':'0–15 min', img:'/images/product-3.jpg'}, heart:{title:t('heartNotes'), desc:t('heartDesc'), items: ar?['ياسمين الميناء','ورد طائفي','عود كمبودي','توت التونكا']:['Al-Mina Jasmine','Taif Rose','Cambodian Oud','Tonka Bean'], time: ar?'١٥ دقيقة – ٤ ساعات':'15 min – 4 hrs', img:'/images/notes-jasmine.jpg'}, base:{title:t('baseNotes'), desc:t('baseDesc'), items: ar?['عنبر ذهبي','مسك أبيض','خشب الصندل','فانيليا بوربون']:['Golden Amber','White Musk','Sandalwood','Vanilla Bourbon'], time: ar?'٤ – ١٢ ساعة':'4 – 12 hrs', img:'/images/collection-oud.jpg'} };
 
   const quizResultId = (()=>{ const c={a:0,b:0,c:0}; quizAns.forEach(a=>{ if(a==='a')c.a++; if(a==='b')c.b++; if(a==='c')c.c++; }); if(c.a>=c.b&&c.a>=c.c) return 4; if(c.b>=c.c) return 2; return 1; })();
-  const quizProduct = PRODUCTS.find(p=>p.id===quizResultId)!;
+  const quizProduct = PRODUCTS.find(p=>p.id===String(quizResultId));
   const answerQuiz=(v:string)=>{ const next=[...quizAns,v]; setQuizAns(next); setQuizStep(s=>s+1); };
+  const restartQuiz=()=>{setQuizStep(0);setQuizAns([]);};
 
   const navLinks=[{href:'#collections',label:t('navCollections')},{href:'#boutique',label:t('navShop')},{href:'#atelier',label:t('navAtelier')},{href:'#maison',label:t('navMaison')},{href:'#visit',label:t('navVisit')}];
-  const cats=['all','oriental','floral','fresh','woody','musk'];
+  const cats=['all', ...categories.map(category => category.id)];
   const Arrow = ar ? ArrowLeft : ArrowRight;
 
   return (
@@ -98,33 +137,33 @@ export default function App(){
 
       {/* Nav */}
       <header className="sticky top-0 z-[70] backdrop-blur-xl bg-[#FBF7F0]/85 border-b border-[#1C1611]/10">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 h-[68px] flex items-center justify-between gap-3">
-          <button className="lg:hidden p-2" onClick={()=>setMenu(!menu)} aria-label="menu">{menu?<X size={22}/>:<Menu size={22}/>}</button>
-          <nav className="hidden lg:flex items-center gap-7 text-[13px] tracking-[0.14em] uppercase font-medium flex-1">
+        <div className="max-w-7xl mx-auto px-2 sm:px-4 md:px-8 h-[68px] flex items-center justify-between gap-1 sm:gap-3">
+          <button className="xl:hidden p-2 shrink-0" onClick={()=>setMenu(!menu)} aria-label="menu">{menu?<X size={22}/>:<Menu size={22}/>}</button>
+          <nav className="hidden xl:flex items-center gap-7 text-[13px] tracking-[0.14em] uppercase font-medium flex-1">
             {navLinks.slice(0,3).map(l=><a key={l.href} href={l.href} className="hover:text-[#B9975B] transition-colors">{l.label}</a>)}
           </nav>
-          <a href="#top" className="text-center shrink-0">
-            <div className="font-display text-[22px] md:text-[26px] leading-none tracking-[0.18em] font-semibold">LA DOLCE <span className="italic text-[#B9975B]">MAISON</span></div>
-            <div className="text-[9px] tracking-[0.42em] uppercase text-[#B9975B] mt-1">{t('tagline')}</div>
+          <a href="#top" className="text-center min-w-0 flex-1 sm:flex-none sm:shrink-0">
+            <div dir="ltr" className="font-display text-[clamp(0.6875rem,3.5vw,1rem)] sm:text-[22px] md:text-[26px] leading-none tracking-[0.08em] sm:tracking-[0.18em] font-semibold"><span className="whitespace-nowrap">LA DOLCE</span>{' '}<span className="block sm:inline italic text-[#B9975B]">MAISON</span></div>
+            <div className="text-[7px] leading-tight tracking-[0.04em] sm:text-[9px] sm:tracking-[0.42em] uppercase text-[#B9975B] mt-1">{t('tagline')}</div>
           </a>
-          <div className="flex items-center gap-1 md:gap-3 flex-1 justify-end">
-            <nav className="hidden lg:flex items-center gap-7 text-[13px] tracking-[0.14em] uppercase font-medium me-3">
+          <div className="flex items-center gap-0 sm:gap-1 md:gap-3 flex-none sm:flex-1 justify-end">
+            <nav className="hidden xl:flex items-center gap-7 text-[13px] tracking-[0.14em] uppercase font-medium me-3">
               {navLinks.slice(3).map(l=><a key={l.href} href={l.href} className="hover:text-[#B9975B] transition-colors">{l.label}</a>)}
             </nav>
-            <button onClick={()=>setLang(ar?'en':'ar')} className="flex items-center gap-1.5 border border-[#1C1611]/20 hover:border-[#B9975B] rounded-full px-3 py-1.5 text-xs font-semibold transition-colors" aria-label="Language">
+            <button onClick={()=>setLang(ar?'en':'ar')} className="flex items-center gap-1.5 border border-[#1C1611]/20 hover:border-[#B9975B] rounded-full px-2 sm:px-3 py-1.5 text-xs font-semibold transition-colors shrink-0" aria-label="Language">
               <Globe size={14} className="text-[#B9975B]"/> {ar?'EN':'عربي'}
             </button>
-            <button className="relative p-2 hover:text-[#B9975B]" aria-label="wishlist" onClick={()=>showToast(ar?`لديكم ${wish.size} عطر في المفضلة`:`${wish.size} scent(s) in your wishlist`)}><Heart size={20} className={wish.size?'fill-[#B9975B] text-[#B9975B]':''}/>{wish.size>0&&<span className="absolute top-0 end-0 bg-[#B9975B] text-white text-[10px] w-4 h-4 rounded-full grid place-items-center">{wish.size}</span>}</button>
-            <button className="relative p-2 hover:text-[#B9975B]" aria-label="cart" onClick={()=>setCartOpen(true)}><ShoppingBag size={20}/>{cartCount>0&&<span className="absolute top-0 end-0 bg-[#1C1611] text-white text-[10px] w-4 h-4 rounded-full grid place-items-center">{cartCount}</span>}</button>
+            <button className="relative p-2 max-sm:w-10 max-sm:h-10 max-sm:grid max-sm:place-items-center shrink-0 hover:text-[#B9975B]" aria-label="wishlist" onClick={()=>showToast(ar?`لديكم ${wish.size} عطر في المفضلة`:`${wish.size} scent(s) in your wishlist`)}><Heart size={20} className={wish.size?'fill-[#B9975B] text-[#B9975B]':''}/>{wish.size>0&&<span className="absolute top-0 end-0 bg-[#B9975B] text-white text-[10px] w-4 h-4 rounded-full grid place-items-center">{wish.size}</span>}</button>
+            <button className="relative p-2 max-sm:w-10 max-sm:h-10 max-sm:grid max-sm:place-items-center shrink-0 hover:text-[#B9975B]" aria-label="cart" onClick={()=>setCartOpen(true)}><ShoppingBag size={20}/>{cartCount>0&&<span className="absolute top-0 end-0 bg-[#1C1611] text-white text-[10px] w-4 h-4 rounded-full grid place-items-center">{cartCount}</span>}</button>
           </div>
         </div>
-        <AnimatePresence>{menu&&<motion.nav initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}} className="lg:hidden overflow-hidden border-t border-black/10"><div className="px-6 py-4 flex flex-col gap-3 uppercase tracking-widest text-sm">{navLinks.map(l=><a key={l.href} href={l.href} onClick={()=>setMenu(false)}>{l.label}</a>)}</div></motion.nav>}</AnimatePresence>
+        <AnimatePresence>{menu&&<motion.nav initial={{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}} className="xl:hidden overflow-hidden border-t border-black/10"><div className="px-6 py-4 flex flex-col gap-3 uppercase tracking-widest text-sm">{navLinks.map(l=><a key={l.href} href={l.href} onClick={()=>setMenu(false)}>{l.label}</a>)}</div></motion.nav>}</AnimatePresence>
       </header>
 
       {/* HERO — cinematic parallax */}
       <section id="top" ref={heroRef} className="relative min-h-[100svh] overflow-hidden grain bg-[#2A0E14] text-white">
         <motion.div style={{y:heroBgY, scale:heroBgScale}} className="absolute inset-x-0 -top-[15%] -bottom-[15%]">
-          <img src="/images/hero-door.jpg" alt="La Dolce Maison perfume" className="w-full h-full object-cover object-[72%_center]"/>
+          <img src="/images/hero-door.jpg" alt="La Dolce Maison perfume" width={1024} height={1536} loading="eager" fetchPriority="high" className="w-full h-full object-cover object-[72%_center]"/>
           <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/10 to-[#2A0E14]/85"/>
           <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/10 to-transparent rtl:bg-gradient-to-l"/>
         </motion.div>
@@ -146,12 +185,12 @@ export default function App(){
           </motion.div>
         </motion.div>
         {/* floating bottle card */}
-        <motion.button onClick={()=>openQuick(PRODUCTS[0])} initial={{opacity:0,x:60}} animate={{opacity:1,x:0}} transition={{delay:1.2,duration:1}} className="hidden md:flex absolute bottom-24 end-10 z-10 items-center gap-4 bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/25 rounded-2xl p-3 pe-5 text-start shadow-2xl">
+        {PRODUCTS[0] && <motion.button onClick={()=>openQuick(PRODUCTS[0])} initial={{opacity:0,x:60}} animate={{opacity:1,x:0}} transition={{delay:1.2,duration:1}} className="hidden md:flex absolute bottom-24 end-10 z-10 items-center gap-4 bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/25 rounded-2xl p-3 pe-5 text-start shadow-2xl">
           <img src="/images/collection-oud.jpg" className="w-16 h-20 object-cover rounded-xl" alt="Oud Impérial"/>
           <span><span className="block text-[10px] tracking-[0.3em] uppercase text-[#E9D9B8]">{ar?'الأكثر مبيعاً':'Bestseller'}</span><span className="font-display text-xl block mt-1">{PRODUCTS[0].name[lang]}</span><span className="text-[#E9D9B8] text-sm">{fmt(PRODUCTS[0].price)} · 100ml</span></span>
           <span className="w-9 h-9 rounded-full bg-[#C6A15B] grid place-items-center shrink-0"><Play size={14} className="fill-white"/></span>
-        </motion.button>
-        <motion.a href="#collections" style={{opacity:heroFade}} className="absolute bottom-6 left-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-10 flex flex-col items-center gap-2 text-[11px] tracking-[0.3em] uppercase text-white/70">
+        </motion.button>}
+        <motion.a href="#collections" style={{opacity:heroFade}} className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 text-[11px] tracking-[0.3em] uppercase text-white/70">
           {t('scroll')} <motion.span animate={{y:[0,8,0]}} transition={{repeat:Infinity,duration:1.8}}><ChevronDown size={18}/></motion.span>
         </motion.a>
       </section>
@@ -222,14 +261,16 @@ export default function App(){
                 <div className="flex items-center gap-1 mt-3" aria-label="intensity">{[1,2,3,4,5].map(n=><span key={n} className={`h-1.5 rounded-full ${n<=p.intensity?'bg-[#C6A15B]':'bg-black/10'}`} style={{width: 14+n*3}}/>) }<span className="text-[11px] text-black/40 ms-2">{t('intensity')}</span></div>
                 <div className="flex items-end justify-between mt-4">
                   <div><span className="font-display text-2xl font-semibold">{fmt(p.price)}</span>{p.oldPrice&&<span className="text-black/35 line-through text-sm ms-2">{fmt(p.oldPrice)}</span>}<span className="block text-[11px] text-black/40">100 ml</span></div>
-                  <button onClick={()=>addToCart(p.id)} className="inline-flex items-center gap-2 bg-[#1C1611] hover:bg-[#C6A15B] text-white text-xs tracking-wider uppercase font-semibold px-4 py-2.5 rounded-full transition-colors"><ShoppingBag size={14}/>{t('addCart')}</button>
+                  <button onClick={()=>addToCart(p.id)} className="inline-flex items-center gap-2 bg-[#1C1611] hover:bg-[#C6A15B] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs tracking-wider uppercase font-semibold px-4 py-2.5 rounded-full transition-colors"><ShoppingBag size={14}/>{t('addCart')}</button>
                 </div>
               </div>
             </motion.article>
           ))}
           </AnimatePresence>
         </motion.div>
-        {filtered.length===0&&<p className="text-center text-black/50 py-16">{t('noResults')} <button className="text-[#B9975B] underline" onClick={()=>{setSearch('');setFilter('all');}}>{t('all')}</button></p>}
+        {catalog.status === 'loading' && <p className="text-center text-black/50 py-16" role="status">{ar?'جارٍ تحميل الكتالوج التجريبي':'Loading the demonstration catalogue'}</p>}
+        {catalog.status === 'error' && <p className="text-center text-black/50 py-16" role="alert">{ar?'الكتالوج التجريبي غير متاح':'The demonstration catalogue is unavailable'}</p>}
+        {(catalog.status === 'empty' || (catalog.status === 'ready' && filtered.length === 0)) && <p className="text-center text-black/50 py-16">{t('noResults')} <button className="text-[#B9975B] underline" onClick={()=>{setSearch('');setFilter('all');}}>{t('all')}</button></p>}
       </section>
 
       {/* ATELIER — olfactory pyramid */}
@@ -266,13 +307,13 @@ export default function App(){
       <section id="maison" ref={storyRef} className="max-w-7xl mx-auto px-5 md:px-10 py-24 md:py-36 overflow-hidden">
         <div className="grid lg:grid-cols-2 gap-14 items-center">
           <div className="relative h-[520px] hidden md:block">
-            <motion.div style={{y:storyY1}} className="absolute start-0 top-0 w-[62%] h-[78%] rounded-[28px] overflow-hidden shadow-2xl"><motion.img style={{scale:storyImgScale}} src="/images/story-woman.jpg" alt="Maison" className="w-full h-full object-cover"/></motion.div>
-            <motion.div style={{y:storyY2}} className="absolute end-0 bottom-0 w-[52%] h-[58%] rounded-[28px] overflow-hidden shadow-2xl border-[6px] border-[#FBF7F0]"><img src="/images/atelier.jpg" alt="Atelier" className="w-full h-full object-cover"/></motion.div>
+            <motion.div style={{y:storyY1}} className="absolute start-0 top-0 w-[62%] h-[78%] rounded-[28px] overflow-hidden shadow-2xl"><motion.img style={{scale:storyImgScale}} src="/images/story-woman.jpg" alt="Maison" width={434} height={650} loading="lazy" className="w-full h-full object-cover"/></motion.div>
+            <motion.div style={{y:storyY2}} className="absolute end-0 bottom-0 w-[52%] h-[58%] rounded-[28px] overflow-hidden shadow-2xl border-[6px] border-[#FBF7F0]"><img src="/images/atelier.jpg" alt="Atelier" width={940} height={627} loading="lazy" className="w-full h-full object-cover"/></motion.div>
             <motion.div initial={{opacity:0,rotate:-6}} whileInView={{opacity:1,rotate:-4}} viewport={{once:true}} transition={{duration:0.8}} className="absolute -bottom-2 start-6 bg-[#C6A15B] text-black px-5 py-4 rounded-2xl shadow-xl"><div className="font-display text-2xl leading-none">{ar?'منذ ٢٠١٦':'Since 2016'}</div><div className="text-xs tracking-widest uppercase mt-1">{ar?'طرابلس القديمة':'Old Tripoli'}</div></motion.div>
           </div>
           <div>
             <Reveal><p className="text-[#B9975B] tracking-[0.35em] text-xs uppercase">{t('maisonKicker')}</p><h2 className="font-display text-5xl md:text-6xl mt-4 leading-[1.02]">{t('maisonTitle')}</h2></Reveal>
-            <Reveal delay={0.1}><img src="/images/story-woman.jpg" alt="" className="md:hidden w-full h-72 object-cover rounded-[24px] mt-8"/></Reveal>
+            <Reveal delay={0.1}><img src="/images/story-woman.jpg" alt="" width={434} height={650} loading="lazy" className="md:hidden w-full h-72 object-cover rounded-[24px] mt-8"/></Reveal>
             <Reveal delay={0.12}><p className="text-black/65 leading-loose mt-7 text-[17px]">{t('maisonP1')}</p><p className="text-black/65 leading-loose mt-4 text-[17px]">{t('maisonP2')}</p></Reveal>
             <div className="grid grid-cols-3 gap-4 mt-10">
               {[['01',ar?'الياسمين عند الفجر':'Dawn jasmine'],['02',ar?'نقع ستة أسابيع':'6-week soak'],['03',ar?'تعبئة يدوية':'Hand-filled']].map(([n,l],i)=><Reveal key={n} delay={i*0.08}><div className="border-t-2 border-[#C6A15B] pt-3"><div className="font-display text-2xl text-[#B9975B]">{n}</div><div className="text-sm text-black/60 mt-1">{l}</div></div></Reveal>)}
@@ -296,7 +337,7 @@ export default function App(){
                     {[['a',t(`q${quizStep+1}a`)],['b',t(`q${quizStep+1}b`)],['c',t(`q${quizStep+1}c`)]].map(([v,label])=><button key={v} onClick={()=>answerQuiz(v)} className="group flex items-center justify-between border border-black/12 hover:border-[#C6A15B] hover:bg-[#FBF7F0] rounded-2xl px-5 py-4 text-start transition-all"><span className="font-medium">{label}</span><Arrow size={17} className="text-[#B9975B] group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform"/></button>)}
                   </div>
                 </motion.div>
-              ) : (
+              ) : quizProduct ? (
                 <motion.div key="result" initial={{opacity:0,scale:0.96}} animate={{opacity:1,scale:1}} className="flex flex-col sm:flex-row gap-6 items-center">
                   <img src={quizProduct.img} alt={quizProduct.name[lang]} className="w-44 h-56 object-cover rounded-2xl shadow-lg"/>
                   <div className="text-start">
@@ -304,12 +345,12 @@ export default function App(){
                     <h3 className="font-display text-4xl mt-2">{quizProduct.name[lang]}</h3>
                     <p className="text-black/55 mt-2 leading-relaxed">{quizProduct.desc[lang]}</p>
                     <div className="flex flex-wrap gap-3 mt-6">
-                      <button onClick={()=>{addToCart(quizProduct.id); setCartOpen(true);}} className="inline-flex items-center gap-2 bg-[#1C1611] hover:bg-[#C6A15B] text-white px-5 py-3 rounded-full text-sm font-semibold transition-colors"><ShoppingBag size={16}/>{fmt(quizProduct.price)} — {t('addCart')}</button>
-                      <button onClick={()=>{setQuizStep(0);setQuizAns([]);}} className="px-5 py-3 rounded-full border border-black/20 text-sm hover:border-[#B9975B]">{t('quizAgain')}</button>
+                      <button onClick={()=>{addToCart(quizProduct.id); setCartOpen(true);}} className="inline-flex items-center gap-2 bg-[#1C1611] hover:bg-[#C6A15B] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-3 rounded-full text-sm font-semibold transition-colors"><ShoppingBag size={16}/>{fmt(quizProduct.price)} — {t('addCart')}</button>
+                      <button onClick={restartQuiz} className="px-5 py-3 rounded-full border border-black/20 text-sm hover:border-[#B9975B]">{t('quizAgain')}</button>
                     </div>
                   </div>
                 </motion.div>
-              )}
+              ) : <QuizUnavailable message={ar?'النتيجة غير متاحة حالياً':'Result currently unavailable'} retryLabel={t('quizAgain')} onRetry={restartQuiz}/>}
             </AnimatePresence>
           </div>
         </div>
@@ -329,7 +370,7 @@ export default function App(){
 
       {/* VISIT */}
       <section id="visit" className="bg-[#1C1611] text-white py-24 md:py-32 relative overflow-hidden">
-        <img src="/images/collection-floral.jpg" alt="" className="absolute inset-0 w-full h-full object-cover opacity-20"/>
+        <img src="/images/collection-floral.jpg" alt="" width={433} height={650} loading="lazy" className="absolute inset-0 w-full h-full object-cover opacity-20"/>
         <div className="absolute inset-0 bg-gradient-to-b from-[#1C1611] via-[#1C1611]/70 to-[#1C1611]"/>
         <div className="relative max-w-7xl mx-auto px-5 md:px-10 grid lg:grid-cols-2 gap-12">
           <Reveal><p className="text-[#C6A15B] tracking-[0.35em] text-xs uppercase">{t('visitKicker')}</p><h2 className="font-display text-5xl md:text-6xl mt-4">{t('visitTitle')}</h2>
@@ -375,7 +416,7 @@ export default function App(){
             <div className="p-7 md:p-9">
               <p className="text-[#B9975B] tracking-[0.3em] uppercase text-[11px]">{t(quick.cat)} · La Dolce Maison</p>
               <h3 className="font-display text-4xl md:text-5xl mt-3 leading-tight">{quick.name[lang]}</h3>
-              <div className="flex items-center gap-2 mt-3 text-sm text-black/50"><span className="flex gap-0.5">{[1,2,3,4,5].map(s=><Star key={s} size={15} className="fill-[#C6A15B] text-[#C6A15B]"/>)}</span>{quick.rating} · {quick.reviews} {ar?'تقييم':'reviews'}</div>
+              <div className="flex items-center gap-2 mt-3 text-sm text-black/50"><RatingStars rating={quick.rating}/>{quick.rating} · {quick.reviews} {ar?'تقييم':'reviews'}</div>
               <p className="text-black/60 leading-relaxed mt-4">{quick.desc[lang]}</p>
               <div className="bg-white rounded-2xl border border-black/8 p-4 mt-6 space-y-2.5 text-sm">
                 {([['topNotes',quick.notes.top],['heartNotes',quick.notes.heart],['baseNotes',quick.notes.base]] as const).map(([k,v])=><div key={k} className="flex gap-3"><span className="w-24 shrink-0 text-[#B9975B] font-semibold">{t(k)}</span><span className="text-black/70">{v[lang]}</span></div>)}
@@ -383,10 +424,10 @@ export default function App(){
               <div className="flex items-center gap-3 mt-6"><span className="text-sm text-black/55">{t('intensity')}</span>{[1,2,3,4,5].map(n=><span key={n} className={`h-2 rounded-full ${n<=quick.intensity?'bg-[#C6A15B]':'bg-black/10'}`} style={{width:16+n*3}}/>)}</div>
               <p className="text-sm text-black/55 mt-6 mb-2.5">{ar?'الحجم':'Size'}</p>
               <div className="flex gap-3">
-                {(['50','100'] as const).map(s=><button key={s} onClick={()=>setQuickSize(s)} className={`flex-1 border rounded-2xl py-3 transition-all ${quickSize===s?'border-[#C6A15B] bg-white shadow-md ring-1 ring-[#C6A15B]':'border-black/15 bg-white/60 hover:border-[#C6A15B]'}`}><span className="block font-semibold">{s} ml</span><span className="block text-sm text-[#B9975B] mt-0.5">{fmt(priceFor(quick,s))}</span></button>)}
+                {(['50','100'] as const).map(s=><button key={s} onClick={()=>setQuickSize(s)} className={`flex-1 border rounded-2xl py-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed ${quickSize===s?'border-[#C6A15B] bg-white shadow-md ring-1 ring-[#C6A15B]':'border-black/15 bg-white/60 hover:border-[#C6A15B]'}`}><span className="block font-semibold">{s} ml</span><span className="block text-sm text-[#B9975B] mt-0.5">{fmt(priceFor(quick,s))}</span></button>)}
               </div>
               <div className="flex gap-3 mt-7">
-                <button onClick={()=>{addToCart(quick.id,quickSize); setQuick(null); setCartOpen(true);}} className="flex-1 inline-flex justify-center items-center gap-2 bg-[#1C1611] hover:bg-[#C6A15B] text-white py-4 rounded-full font-semibold tracking-wide transition-colors"><ShoppingBag size={18}/>{t('addCart')} · {fmt(priceFor(quick,quickSize))}</button>
+                <button onClick={()=>{addToCart(quick.id,quickSize); setQuick(null); setCartOpen(true);}} className="flex-1 inline-flex justify-center items-center gap-2 bg-[#1C1611] hover:bg-[#C6A15B] disabled:opacity-50 disabled:cursor-not-allowed text-white py-4 rounded-full font-semibold tracking-wide transition-colors"><ShoppingBag size={18}/>{t('addCart')} · {fmt(priceFor(quick,quickSize))}</button>
                 <button onClick={()=>toggleWish(quick.id)} className="w-[52px] rounded-full border border-black/20 grid place-items-center hover:border-[#C0392B]" aria-label="wishlist"><Heart size={20} className={wish.has(quick.id)?'fill-[#C0392B] text-[#C0392B]':''}/></button>
               </div>
               <p className="text-xs text-black/40 mt-4 flex items-center gap-2"><Gift size={14} className="text-[#B9975B]"/>{ar?'تغليف ذهبي مجاني · نقش الأسماء متاح في المتجر':'Free gold wrapping · Engraving available in boutique'}</p>
@@ -398,18 +439,18 @@ export default function App(){
       {/* Cart drawer */}
       <AnimatePresence>{cartOpen&&(<>
         <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[85] bg-black/60 backdrop-blur-sm" onClick={()=>setCartOpen(false)}/>
-        <motion.aside initial={{x: ar?-420:420}} animate={{x:0}} exit={{x: ar?-420:420}} transition={{type:'spring',stiffness:300,damping:32}} className="fixed top-0 bottom-0 z-[86] w-full max-w-[420px] bg-[#FBF7F0] shadow-2xl flex flex-col" style={{insetInlineEnd:0}}>
+        <motion.aside initial={{x: ar?-420:420}} animate={{x:0}} exit={{x: ar?-420:420}} transition={{type:'spring',stiffness:300,damping:32}} className="fixed top-0 bottom-0 z-[86] w-full max-w-[420px] overflow-y-auto overscroll-contain bg-[#FBF7F0] shadow-2xl flex flex-col" style={{insetInlineEnd:0}}>
           <div className="flex items-center justify-between p-6 border-b border-black/10"><h3 className="font-display text-3xl">{t('yourCart')} <span className="text-base text-[#B9975B]">({cartCount})</span></h3><button onClick={()=>setCartOpen(false)} className="w-9 h-9 rounded-full border border-black/15 grid place-items-center hover:rotate-90 transition-transform" aria-label={t('close')}><X size={18}/></button></div>
           {cart.length===0 ? <div className="flex-1 grid place-items-center p-8 text-center"><div><ShoppingBag size={44} className="mx-auto text-black/25"/><p className="text-black/50 mt-4">{t('emptyCart')}</p><a href="#boutique" onClick={()=>setCartOpen(false)} className="inline-block mt-6 bg-[#C6A15B] text-white px-6 py-3 rounded-full text-sm font-semibold">{t('heroCta')}</a></div></div>
           : <>
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
               <AnimatePresence>{cart.map(item=>{ const p=PRODUCTS.find(x=>x.id===item.id)!; const key=`${item.id}-${item.size}`; return (
                 <motion.div key={key} layout initial={{opacity:0,y:14}} animate={{opacity:1,y:0}} exit={{opacity:0,x:ar?-60:60}} className="flex gap-4 bg-white rounded-2xl p-3 border border-black/5 shadow-sm">
                   <img src={p.img} alt={p.name[lang]} className="w-20 h-24 object-cover rounded-xl"/>
                   <div className="flex-1 min-w-0">
                     <div className="flex justify-between gap-2"><h4 className="font-display text-xl leading-tight truncate">{p.name[lang]}</h4><button onClick={()=>setCart(prev=>prev.filter(c=>!(c.id===item.id&&c.size===item.size)))} className="text-black/35 hover:text-red-600 shrink-0" aria-label="remove"><Trash2 size={16}/></button></div>
                     <p className="text-xs text-black/45 mt-1">{item.size} ml · {fmt(priceFor(p,item.size))}</p>
-                    <div className="flex items-center justify-between mt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
                       <div className="inline-flex items-center border border-black/15 rounded-full"><button className="w-8 h-8 grid place-items-center" onClick={()=>setCart(prev=>prev.map(c=>c.id===item.id&&c.size===item.size?{...c,qty:Math.max(1,c.qty-1)}:c))}><Minus size={14}/></button><span className="w-7 text-center text-sm font-semibold">{item.qty}</span><button className="w-8 h-8 grid place-items-center" onClick={()=>setCart(prev=>prev.map(c=>c.id===item.id&&c.size===item.size?{...c,qty:c.qty+1}:c))}><Plus size={14}/></button></div>
                       <span className="font-display text-xl font-semibold">{fmt(priceFor(p,item.size)*item.qty)}</span>
                     </div>
@@ -423,11 +464,12 @@ export default function App(){
               <button disabled className="w-full mt-5 bg-[#1C1611]/50 text-white py-4 rounded-full font-semibold tracking-widest uppercase text-sm cursor-not-allowed">{t('checkout')}</button>
             </div>
           </>}
+          <AnimatePresence>{toast&&<CartToast message={toast} cartLabel={t('cart')} onOpenCart={()=>setCartOpen(true)} inDrawer/>}</AnimatePresence>
         </motion.aside>
       </>)}</AnimatePresence>
 
       {/* Toast */}
-      <AnimatePresence>{toast&&<motion.div initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} exit={{opacity:0,y:16}} className="fixed bottom-6 left-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[95] bg-[#1C1611] text-white ps-4 pe-6 py-3.5 rounded-full shadow-2xl flex items-center gap-3 text-sm max-w-[92vw]"><span className="w-7 h-7 rounded-full bg-[#C6A15B] grid place-items-center shrink-0"><Check size={15}/></span>{toast}<button onClick={()=>setCartOpen(true)} className="text-[#E9D9B8] font-semibold shrink-0 underline underline-offset-2">{t('cart')}</button></motion.div>}</AnimatePresence>
+      <AnimatePresence>{toast&&!cartOpen&&<CartToast message={toast} cartLabel={t('cart')} onOpenCart={()=>setCartOpen(true)}/>}</AnimatePresence>
     </div>
   );
 }

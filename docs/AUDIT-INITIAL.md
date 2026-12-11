@@ -1,3 +1,5 @@
+> **Mise à jour Mission 10 — sans stock :** ce document conserve ses constats et propositions historiques. Toutes les prescriptions de gestion, vérification, disponibilité calculée, réservation, décrément ou restitution de stock sont remplacées par la décision propriétaire : aucun module ni contrôle de stock en V1. Voir [MISSION-10-SANS-STOCK.md](MISSION-10-SANS-STOCK.md). Les autres protections restent à appliquer.
+
 # Audit initial — La Dolce Maison
 
 Audit effectué sur le commit `da55c32559075f35f507cefa66d83686557faad9`, avant modification du code. Marché confirmé par le propriétaire : Tripoli, Libye. LYD est une devise proposée, modifiable, et non une conversion des prix actuels.

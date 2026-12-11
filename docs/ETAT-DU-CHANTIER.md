@@ -1,3 +1,5 @@
+> **Mise à jour Mission 10 — sans stock :** ce document conserve ses constats et propositions historiques. Toutes les prescriptions de gestion, vérification, disponibilité calculée, réservation, décrément ou restitution de stock sont remplacées par la décision propriétaire : aucun module ni contrôle de stock en V1. Voir [MISSION-10-SANS-STOCK.md](MISSION-10-SANS-STOCK.md). Les autres protections restent à appliquer.
+
 # État du chantier — phase initiale uniquement
 
 Cette branche ne constitue pas une boutique en ligne et ne doit pas être utilisée pour vendre. Elle ne crée aucun compte, commande, facture, service ou base de données.
