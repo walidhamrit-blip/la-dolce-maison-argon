@@ -2,8 +2,8 @@
  * En-têtes de sécurité et contrôles d'origine.
  * Toutes les réponses de l'API sont JSON, non cachées et non encadrables.
  */
-import type { IncomingMessage } from 'node:http';
 import { HttpError } from '../config.ts';
+import type { PortableRequest } from './context.ts';
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
@@ -40,7 +40,7 @@ export function isLoopbackHost(hostname: string): boolean {
  * - Origine listée dans ALLOWED_ORIGINS : acceptée.
  * - Origine de même hôte (avec un port différent) : acceptée pour le développement local.
  */
-export function assertAllowedOrigin(req: IncomingMessage, allowedOrigins: string[]): void {
+export function assertAllowedOrigin(req: PortableRequest, allowedOrigins: string[]): void {
   const originHeader = headerValue(req.headers.origin);
   const refererHeader = headerValue(req.headers.referer);
   const source = originHeader ?? refererHeader;
@@ -69,7 +69,7 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 }
 
 /** CORS explicite : jamais `*`, et seulement pour les origines autorisées. */
-export function corsHeaders(req: IncomingMessage, allowedOrigins: string[]): Record<string, string> {
+export function corsHeaders(req: PortableRequest, allowedOrigins: string[]): Record<string, string> {
   const origin = headerValue(req.headers.origin);
   if (!origin) return {};
   const normalized = (() => {

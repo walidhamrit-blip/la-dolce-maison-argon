@@ -7,7 +7,7 @@ import type { Db } from '../db/contract.ts';
 import { HttpError } from '../config.ts';
 import { permissionsFor, rolesFor, findById } from '../repositories/admin.ts';
 import { resolveSession } from './sessions.ts';
-import type { IncomingMessage } from 'node:http';
+import type { PortableRequest } from '../http/context.ts';
 
 export const SESSION_COOKIE = 'ldm_admin_session';
 export const CSRF_COOKIE = 'ldm_admin_csrf';
@@ -23,7 +23,7 @@ export interface AuthenticatedAdmin {
 }
 
 /** Lit un cookie précis, sans décoder n'importe quoi. */
-export function readCookie(req: IncomingMessage, name: string): string | undefined {
+export function readCookie(req: PortableRequest, name: string): string | undefined {
   const header = req.headers.cookie;
   if (!header) return undefined;
   for (const part of header.split(';')) {
@@ -41,7 +41,7 @@ export function readCookie(req: IncomingMessage, name: string): string | undefin
  * Authentifie une requête : session `active` + administrateur actif.
  * Lève 401 si le second facteur n'a pas été validé, ou si la session a expiré.
  */
-export async function authenticate(db: Db, req: IncomingMessage, now = Date.now()): Promise<AuthenticatedAdmin> {
+export async function authenticate(db: Db, req: PortableRequest, now = Date.now()): Promise<AuthenticatedAdmin> {
   const token = readCookie(req, SESSION_COOKIE);
   if (!token) throw new HttpError(401, 'auth_required', 'Connexion requise.');
 
@@ -81,7 +81,7 @@ export function requirePermission(admin: AuthenticatedAdmin, permission: string)
  *  - le cookie est `SameSite=Strict` (première barrière) ;
  *  - l'en-tête `X-CSRF-Token` doit correspondre au cookie lisible (seconde barrière).
  */
-export function assertCsrf(req: IncomingMessage): void {
+export function assertCsrf(req: PortableRequest): void {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method ?? 'GET')) return;
   const cookie = readCookie(req, CSRF_COOKIE);
   const header = req.headers[CSRF_HEADER];

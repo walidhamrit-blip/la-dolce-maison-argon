@@ -1,17 +1,19 @@
 /**
- * Worker minimal B3.1 Preview.
+ * Entrée du Worker Cloudflare.
  *
- * Il ne sert qu'a prouver que le runtime Workers, le binding D1 et l'adaptateur
- * fonctionnent ensemble. Aucune route metier, aucun secret, aucune donnee reelle.
+ * L'application réelle (routes d'authentification, d'administration et de
+ * vitrine) est assemblée dans `app.ts` à partir des mêmes modules que le
+ * serveur Node. `/health` reste disponible SANS configuration pour vérifier le
+ * binding D1 : c'est un diagnostic, pas l'application.
  */
-import { d1Adapter, type D1LikeDatabase } from './d1-adapter';
+import { createWorkerApp } from './app.ts';
+import { d1Adapter } from './d1-adapter.ts';
+import type { WorkerEnv } from './config.ts';
 
-export interface Env {
-  DB: D1LikeDatabase;
-}
+export type { WorkerEnv };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === '/health') {
@@ -25,6 +27,15 @@ export default {
       });
     }
 
-    return new Response('Not found', { status: 404 });
+    // Toute autre requête passe par l'application partagée.
+    try {
+      return await createWorkerApp(env).fetch(request);
+    } catch (error) {
+      console.error(JSON.stringify({ level: 'error', msg: 'worker_boot_failed', error: String(error) }));
+      return Response.json(
+        { error: 'internal_error', message: 'Application indisponible. Aucune donnée n’a été modifiée.' },
+        { status: 500 },
+      );
+    }
   },
 };

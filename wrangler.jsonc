@@ -6,6 +6,17 @@
   "name": "ldm-b3-preview",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
+  // Necessaire pour `node:crypto` (scrypt, AES-GCM) : la meme implementation
+  // crypto sert donc Node et Workers, sans second systeme d'authentification.
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Valeurs NON secretes. APP_SECRET est un secret (`wrangler secret put` ou
+  // `.dev.vars` en local) et n'apparait jamais ici.
+  "vars": {
+    "ENV_NAME": "production",
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  },
   "observability": { "enabled": false },
 
   // Base LOCALE de travail. L'identifiant est un UUID fictif documente :
