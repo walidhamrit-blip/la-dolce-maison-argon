@@ -29,7 +29,7 @@ export function testConfig(overrides = {}) {
  */
 export async function startTestApp(overrides = {}) {
   const { config, dataDir, cleanup } = testConfig(overrides);
-  const app = buildApp(config);
+  const app = await buildApp(config);
   const port = await app.listen(0);
   const base = `http://127.0.0.1:${port}`;
 

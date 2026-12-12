@@ -11,45 +11,46 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDatabase } from '../../server/db.ts';
+import { openSqliteDb } from '../../server/db/sqlite.ts';
 import { startTestApp, TEST_SECRET } from '../helpers/app.mjs';
 
-test('une transaction imbriquée rejoint la transaction extérieure', () => {
+test('un lot de plusieurs écritures est appliqué en une fois', async () => {
+  // Ancien défaut : les transactions imbriquées faisaient échouer la
+  // confirmation TOTP. Le contrat ne propose plus de transaction par callback :
+  // un lot est une liste plate d'instructions, donc l'imbrication est
+  // impossible par construction.
   const dir = mkdtempSync(join(tmpdir(), 'ldm-tx-'));
-  const db = openDatabase(join(dir, 'test.db'));
+  const db = openSqliteDb(join(dir, 'test.db'));
   try {
-    db.exec('CREATE TABLE t (n INTEGER)');
-    db.transaction(() => {
-      db.run('INSERT INTO t (n) VALUES (1)');
-      db.transaction(() => {
-        db.run('INSERT INTO t (n) VALUES (2)');
-      });
-      db.run('INSERT INTO t (n) VALUES (3)');
-    });
-    assert.equal(db.get('SELECT count(*) AS c FROM t').c, 3);
+    await db.run('CREATE TABLE t (n INTEGER)');
+    assert.equal(db.transaction, undefined, 'aucune transaction par callback ne doit subsister');
+    await db.batch([
+      { sql: 'INSERT INTO t (n) VALUES (?)', params: [1] },
+      { sql: 'INSERT INTO t (n) VALUES (?)', params: [2] },
+      { sql: 'INSERT INTO t (n) VALUES (?)', params: [3] },
+    ]);
+    assert.equal((await db.get('SELECT count(*) AS c FROM t')).c, 3);
   } finally {
-    db.close();
+    await db.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('une erreur dans une transaction imbriquée annule tout', () => {
+test('une erreur dans un lot annule toutes ses écritures', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ldm-tx-'));
-  const db = openDatabase(join(dir, 'test.db'));
+  const db = openSqliteDb(join(dir, 'test.db'));
   try {
-    db.exec('CREATE TABLE t (n INTEGER)');
-    assert.throws(() =>
-      db.transaction(() => {
-        db.run('INSERT INTO t (n) VALUES (1)');
-        db.transaction(() => {
-          db.run('INSERT INTO t (n) VALUES (2)');
-          throw new Error('échec volontaire');
-        });
-      }),
+    await db.run('CREATE TABLE t (n INTEGER)');
+    await assert.rejects(async () =>
+      await db.batch([
+        { sql: 'INSERT INTO t (n) VALUES (?)', params: [1] },
+        { sql: 'INSERT INTO t (n) VALUES (?)', params: [2] },
+        { sql: 'INSERT INTO table_inexistante (n) VALUES (?)', params: [3] },
+      ]),
     );
-    assert.equal(db.get('SELECT count(*) AS c FROM t').c, 0, 'la transaction extérieure doit être annulée');
+    assert.equal((await db.get('SELECT count(*) AS c FROM t')).c, 0, 'le lot doit être annulé intégralement');
   } finally {
-    db.close();
+    await db.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -110,7 +111,7 @@ function runCli(script, dataDir) {
   });
 }
 
-test('les commandes d’administration échouent proprement hors terminal', () => {
+test('les commandes d’administration échouent proprement hors terminal', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ldm-cli-'));
   try {
     const migrate = runCli('migrate.ts', dir);
@@ -126,17 +127,17 @@ test('les commandes d’administration échouent proprement hors terminal', () =
   }
 });
 
-test('aucun compte ni secret n’est créé par un lancement CLI avorté', () => {
+test('aucun compte ni secret n’est créé par un lancement CLI avorté', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ldm-cli-'));
   try {
     runCli('migrate.ts', dir);
     runCli('admin-create.ts', dir);
-    const db = openDatabase(join(dir, 'shop.db'));
+    const db = openSqliteDb(join(dir, 'shop.db'));
     try {
-      assert.equal(db.get('SELECT count(*) AS c FROM admin_users').c, 0);
-      assert.equal(db.get('SELECT count(*) AS c FROM admin_totp').c, 0);
+      assert.equal((await db.get('SELECT count(*) AS c FROM admin_users')).c, 0);
+      assert.equal((await db.get('SELECT count(*) AS c FROM admin_totp')).c, 0);
     } finally {
-      db.close();
+      await db.close();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

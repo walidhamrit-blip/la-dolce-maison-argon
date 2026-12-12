@@ -1,11 +1,15 @@
 /** npm run db:migrate — applique les migrations locales (aucune base distante). */
 import { loadConfig } from '../config.ts';
-import { openDatabase } from '../db.ts';
-import { appliedMigrations } from '../migrations.ts';
+import { openSqliteDb } from '../db/sqlite.ts';
+import { appliedMigrations, migrate } from '../migrations.ts';
 
 const config = loadConfig();
-const db = openDatabase(`${config.dataDir}/shop.db`);
-const version = appliedMigrations(db);
+const db = openSqliteDb(`${config.dataDir}/shop.db`);
+// `migrate` renvoie uniquement ce qui vient d'etre applique ; la liste complete
+// vient du journal, lu apres coup.
+const applied = await migrate(db);
+const version = await appliedMigrations(db);
 console.log(`Base : ${config.dataDir}/shop.db (${db.engine})`);
+console.log(`Nouvelles migrations : ${applied.length === 0 ? 'aucune' : applied.join(', ')}`);
 console.log(`Migrations appliquées : ${version.length === 0 ? 'aucune' : version.join(', ')}`);
-db.close();
+await db.close();

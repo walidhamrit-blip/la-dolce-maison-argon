@@ -9,75 +9,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp } from '../helpers/app.mjs';
-import { hashPassword } from '../../server/auth/password.ts';
-import { createAdmin, saveTotpSecret } from '../../server/repositories/admin.ts';
-import { createSecret, currentCode } from '../../server/auth/totp.ts';
+import { currentCode } from '../../server/auth/totp.ts';
 
-const PASSWORD = 'MotDePasse-Solide-2026';
-const ORIGIN = 'http://localhost:5173';
-
-/** Client HTTP gardant ses cookies, comme un navigateur. */
-function makeClient(base) {
-  let jar = new Map();
-  const client = {
-    csrf() {
-      return jar.get('ldm_admin_csrf') ?? '';
-    },
-    async request(path, { method = 'GET', body, withCsrf = true } = {}) {
-      const headers = { origin: ORIGIN };
-      if (jar.size > 0) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
-      if (body !== undefined) headers['content-type'] = 'application/json';
-      if (withCsrf && !['GET', 'HEAD'].includes(method) && jar.size > 0) headers['x-csrf-token'] = client.csrf();
-      const response = await fetch(base + path, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-      const setCookie = response.headers.getSetCookie?.() ?? [];
-      for (const line of setCookie) {
-        const [pair] = line.split(';');
-        const index = pair.indexOf('=');
-        const name = pair.slice(0, index).trim();
-        const value = pair.slice(index + 1).trim();
-        if (value === '' || /Max-Age=0/i.test(line)) jar.delete(name);
-        else jar.set(name, value);
-      }
-      const text = await response.text();
-      return { status: response.status, json: text ? JSON.parse(text) : undefined };
-    },
-  };
-  return client;
-}
-
-/** Application isolée + un propriétaire enrôlé, prêt à se connecter. */
-async function freshOwner({ email = 'proprietaire@exemple.ly', totp = true } = {}) {
-  const app = await startTestApp();
-  const passwordHash = await hashPassword(PASSWORD);
-  const admin = createAdmin(app.app.db, { email, displayName: 'Propriétaire', passwordHash });
-  const secret = createSecret();
-  if (totp) {
-    saveTotpSecret(app.app.db, admin.id, secret.base32, app.app.config.appSecret);
-    // Enrôlement confirmé directement en base ; le parcours d'enrôlement HTTP
-    // est couvert par le test dédié plus bas.
-    const step = Math.floor(Date.now() / 30000);
-    app.app.db.run(`UPDATE admin_totp SET confirmed_at = ?, last_step = ? WHERE admin_id = ?`, [
-      new Date().toISOString(),
-      step - 5,
-      admin.id,
-    ]);
-    app.app.db.run(`UPDATE admin_users SET totp_enrolled_at = ? WHERE id = ?`, [new Date().toISOString(), admin.id]);
-  }
-  return { app, admin, secret: secret.base32, email };
-}
-
-/** Connexion complète jusqu'à la session active. */
-async function signIn(client, email, secret) {
-  const login = await client.request('/api/auth/login', { method: 'POST', body: { email, password: PASSWORD } });
-  assert.equal(login.status, 201, `connexion mot de passe : ${JSON.stringify(login.json)}`);
-  const totp = await client.request('/api/auth/totp', { method: 'POST', body: { code: currentCode(secret) } });
-  assert.equal(totp.status, 201, `second facteur : ${JSON.stringify(totp.json)}`);
-  return { login, totp };
-}
+export { ORIGIN, PASSWORD, freshOwner, makeClient, signIn } from '../helpers/auth.mjs';
+import { ORIGIN, PASSWORD, freshOwner, makeClient, signIn } from '../helpers/auth.mjs';
 
 test('l’état public ne révèle aucune donnée personnelle', async () => {
   const { app, email } = await freshOwner();
@@ -269,14 +204,14 @@ test('aucun secret ni mot de passe n’est enregistré en clair', async () => {
     const client = makeClient(app.base);
     await client.request('/api/auth/login', { method: 'POST', body: { email: 'proprietaire@exemple.ly', password: 'faux-mot-de-passe' } });
 
-    const attempts = JSON.stringify(app.app.db.query('SELECT * FROM login_attempts'));
+    const attempts = JSON.stringify(await app.app.db.query('SELECT * FROM login_attempts'));
     assert.equal(attempts.includes(PASSWORD), false);
     assert.equal(attempts.includes(secret), false);
 
-    const totpRow = JSON.stringify(app.app.db.get('SELECT * FROM admin_totp'));
+    const totpRow = JSON.stringify(await app.app.db.get('SELECT * FROM admin_totp'));
     assert.equal(totpRow.includes(secret), false, 'le secret TOTP doit rester chiffré');
 
-    const userRow = JSON.stringify(app.app.db.get('SELECT * FROM admin_users'));
+    const userRow = JSON.stringify(await app.app.db.get('SELECT * FROM admin_users'));
     assert.equal(userRow.includes(PASSWORD), false, 'seule l’empreinte scrypt est stockée');
     assert.ok(userRow.includes('scrypt$'));
   } finally {
@@ -290,7 +225,7 @@ test('les échecs de second facteur sont tracés', async () => {
     const client = makeClient(app.base);
     await client.request('/api/auth/login', { method: 'POST', body: { email, password: PASSWORD } });
     await client.request('/api/auth/totp', { method: 'POST', body: { code: '111111' } });
-    const rows = app.app.db.query(`SELECT * FROM login_attempts WHERE kind = 'totp' AND outcome = 'failure'`);
+    const rows = await app.app.db.query(`SELECT * FROM login_attempts WHERE kind = 'totp' AND outcome = 'failure'`);
     assert.ok(rows.length > 0);
   } finally {
     await app.close();

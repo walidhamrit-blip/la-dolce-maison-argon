@@ -4,11 +4,11 @@
  * Révoque toutes les sessions existantes.
  */
 import { loadConfig } from '../config.ts';
-import { openDatabase } from '../db.ts';
+import { openMigratedDb } from '../db/sqlite.ts';
 import { createInterface } from 'node:readline';
 import { checkPasswordPolicy, hashPassword } from '../auth/password.ts';
-import { findByEmail, countActiveOwners } from '../repositories/admin.ts';
-import { revokeAllSessions } from '../auth/sessions.ts';
+import { findByEmail, countActiveOwners, resetPasswordStatement } from '../repositories/admin.ts';
+import { revokeAllSessions , revokeAllSessionsStatement } from '../auth/sessions.ts';
 import { auditActor } from '../services/audit-helpers.ts';
 
 function readSecret(prompt: string): Promise<string> {
@@ -82,16 +82,16 @@ function readLine(prompt: string): Promise<string> {
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const db = openDatabase(`${config.dataDir}/shop.db`);
+  const db = await openMigratedDb(`${config.dataDir}/shop.db`);
   try {
     const email = (await readLine('E-mail du compte : ')).toLowerCase();
-    const admin = findByEmail(db, email);
+    const admin = await findByEmail(db, email);
     if (!admin) {
       console.error('Compte introuvable.');
       process.exitCode = 1;
       return;
     }
-    console.log(`Compte : ${admin.display_name} (${admin.email}) — propriétaires actifs : ${countActiveOwners(db)}`);
+    console.log(`Compte : ${admin.display_name} (${admin.email}) — propriétaires actifs : ${await countActiveOwners(db)}`);
 
     const password = await readSecret('Nouveau mot de passe (masqué) : ');
     const policy = checkPasswordPolicy(password);
@@ -108,15 +108,9 @@ async function main(): Promise<void> {
       return;
     }
     const hash = await hashPassword(password);
-    db.transaction(() => {
-      db.run(`UPDATE admin_users SET password_hash = ?, failed_password = 0, locked_until = NULL, updated_at = ?, version = version + 1 WHERE id = ?`, [
-        hash,
-        new Date().toISOString(),
-        admin.id,
-      ]);
-      revokeAllSessions(db, admin.id);
-    });
-    auditActor(db, {
+    // Unite de travail atomique : nouveau mot de passe + revocation des sessions.
+    await db.batch([resetPasswordStatement(admin.id, hash), revokeAllSessionsStatement(admin.id)]);
+    await auditActor(db, {
       actorId: admin.id,
       action: 'admin.password_reset',
       entityType: 'admin_user',

@@ -1,5 +1,5 @@
-/** Dépôt du journal d'audit : append-only, sans donnée secrète. */
-import type { Db } from '../db.ts';
+/** Depot du journal d'audit : append-only, sans donnee secrete. */
+import type { Db } from '../db/contract.ts';
 import { nowIso, sha256Hex } from '../ids.ts';
 
 export interface AuditInput {
@@ -14,7 +14,7 @@ export interface AuditInput {
   requestId?: string | null;
 }
 
-/** Valeurs sensibles jamais écrites dans l'audit, même par erreur. */
+/** Valeurs sensibles jamais ecrites dans l'audit, meme par erreur. */
 const REDACTED_KEYS = new Set([
   'password',
   'passwordhash',
@@ -42,11 +42,12 @@ function sanitize(value: unknown, depth = 0): unknown {
   return result;
 }
 
-export function writeAudit(db: Db, input: AuditInput): void {
-  db.run(
-    `INSERT INTO audit_events (occurred_at, actor_id, actor_label, action, entity_type, entity_id, summary, before_json, after_json, request_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
+/** Construit l'instruction d'ecriture d'audit (reutilisable dans un lot atomique). */
+export function auditStatement(input: AuditInput) {
+  return {
+    sql: `INSERT INTO audit_events (occurred_at, actor_id, actor_label, action, entity_type, entity_id, summary, before_json, after_json, request_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    params: [
       nowIso(),
       input.actorId ?? null,
       input.actorLabel ?? null,
@@ -58,7 +59,12 @@ export function writeAudit(db: Db, input: AuditInput): void {
       input.after === undefined ? null : JSON.stringify(sanitize(input.after)),
       input.requestId ?? null,
     ],
-  );
+  };
+}
+
+export async function writeAudit(db: Db, input: AuditInput): Promise<void> {
+  const { sql, params } = auditStatement(input);
+  await db.run(sql, params);
 }
 
 export interface AuditRow {
@@ -73,7 +79,7 @@ export interface AuditRow {
   request_id: string | null;
 }
 
-export function listAudit(db: Db, options: { limit: number; beforeId?: number }): AuditRow[] {
+export async function listAudit(db: Db, options: { limit: number; beforeId?: number }): Promise<AuditRow[]> {
   const limit = Math.min(Math.max(options.limit, 1), 200);
   if (options.beforeId && Number.isInteger(options.beforeId)) {
     return db.query<AuditRow>(
@@ -89,7 +95,7 @@ export function listAudit(db: Db, options: { limit: number; beforeId?: number })
   );
 }
 
-/** Empreinte stable d'un contenu JSON, utile pour vérifier l'intégrité d'une sauvegarde. */
+/** Empreinte stable d'un contenu JSON, utile pour verifier l'integrite d'une sauvegarde. */
 export function jsonChecksum(value: unknown): string {
   return sha256Hex(JSON.stringify(value));
 }

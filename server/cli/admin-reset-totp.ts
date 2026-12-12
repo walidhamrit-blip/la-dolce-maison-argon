@@ -6,7 +6,7 @@
  * Aucune session existante ne reste valide.
  */
 import { loadConfig } from '../config.ts';
-import { openDatabase } from '../db.ts';
+import { openMigratedDb } from '../db/sqlite.ts';
 import { createInterface } from 'node:readline';
 import { verifyPassword } from '../auth/password.ts';
 import { createSecret, provisioningUri, verifyTotp, generateRecoveryCodes } from '../auth/totp.ts';
@@ -17,8 +17,7 @@ import {
   getTotp,
   confirmTotp,
   replaceRecoveryCodes,
-  deleteTotp,
-} from '../repositories/admin.ts';
+  deleteTotp, confirmTotpStatements, replaceRecoveryCodesStatements } from '../repositories/admin.ts';
 import { revokeAllSessions } from '../auth/sessions.ts';
 import { auditActor } from '../services/audit-helpers.ts';
 
@@ -93,13 +92,13 @@ function readLine(prompt: string): Promise<string> {
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const db = openDatabase(`${config.dataDir}/shop.db`);
+  const db = await openMigratedDb(`${config.dataDir}/shop.db`);
   try {
     console.log('\nRéinitialisation de la double authentification.');
     console.log('Le mot de passe est exigé : cette commande ne doit pas suffire à elle seule.\n');
 
     const email = (await readLine('E-mail du compte : ')).toLowerCase();
-    const admin = findByEmail(db, email);
+    const admin = await findByEmail(db, email);
     if (!admin) {
       console.error('Compte introuvable.');
       process.exitCode = 1;
@@ -112,19 +111,19 @@ async function main(): Promise<void> {
       return;
     }
 
-    deleteTotp(db, admin.id);
-    revokeAllSessions(db, admin.id);
+    await deleteTotp(db, admin.id);
+    await revokeAllSessions(db, admin.id);
 
     const secret = createSecret();
     const base32 = secret.base32;
-    saveTotpSecret(db, admin.id, base32, config.appSecret);
+    await saveTotpSecret(db, admin.id, base32, config.appSecret);
     console.log('\nNouveau secret — ajoutez ce compte dans votre application :');
     console.log('\n   URI : ' + provisioningUri(base32, admin.email));
     console.log('   Secret : ' + base32 + '\n');
 
     const code = await readLine('Code à 6 chiffres : ');
-    const stored = readTotpSecret(db, admin.id, config.appSecret);
-    const row = getTotp(db, admin.id);
+    const stored = await readTotpSecret(db, admin.id, config.appSecret);
+    const row = await getTotp(db, admin.id);
     if (!stored || !row) throw new Error('Secret introuvable.');
     const result = verifyTotp(stored, admin.email, code, 0);
     if (!result.ok) {
@@ -133,11 +132,12 @@ async function main(): Promise<void> {
       return;
     }
     const codes = generateRecoveryCodes(10);
-    db.transaction(() => {
-      confirmTotp(db, admin.id, result.step);
-      replaceRecoveryCodes(db, admin.id, codes);
-    });
-    auditActor(db, {
+    // Unite de travail atomique : confirmation TOTP + nouveaux codes, ou rien.
+    await db.batch([
+      ...confirmTotpStatements(admin.id, result.step),
+      ...replaceRecoveryCodesStatements(admin.id, codes),
+    ]);
+    await auditActor(db, {
       actorId: admin.id,
       action: 'admin.totp_reset',
       entityType: 'admin_user',

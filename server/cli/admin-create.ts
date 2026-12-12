@@ -9,7 +9,7 @@
  */
 import { createInterface } from 'node:readline';
 import { loadConfig } from '../config.ts';
-import { openDatabase } from '../db.ts';
+import { openMigratedDb } from '../db/sqlite.ts';
 import { checkPasswordPolicy, hashPassword } from '../auth/password.ts';
 import { createAdmin, findByEmail, countActiveOwners } from '../repositories/admin.ts';
 import { auditActor } from '../services/audit-helpers.ts';
@@ -88,10 +88,10 @@ function readLine(prompt: string): Promise<string> {
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const db = openDatabase(`${config.dataDir}/shop.db`);
+  const db = await openMigratedDb(`${config.dataDir}/shop.db`);
 
   try {
-    const existingOwners = countActiveOwners(db);
+    const existingOwners = await countActiveOwners(db);
     if (existingOwners > 0) {
       console.error('Un compte propriétaire actif existe déjà.');
       console.error('Utilisez « npm run admin:reset-password » ou « npm run admin:reset-totp ».');
@@ -108,7 +108,7 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    if (findByEmail(db, email)) {
+    if (await findByEmail(db, email)) {
       console.error('Cette adresse est déjà utilisée.');
       process.exitCode = 1;
       return;
@@ -131,8 +131,8 @@ async function main(): Promise<void> {
     }
 
     const hash = await hashPassword(password);
-    const admin = createAdmin(db, { email, displayName, passwordHash: hash }, ['owner']);
-    auditActor(db, {
+    const admin = await createAdmin(db, { email, displayName, passwordHash: hash }, ['owner']);
+    await auditActor(db, {
       actorId: admin.id,
       actorLabel: displayName,
       action: 'admin.created',

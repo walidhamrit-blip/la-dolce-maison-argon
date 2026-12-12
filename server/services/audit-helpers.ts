@@ -1,5 +1,5 @@
-/** Petits utilitaires partagés pour journaliser les actions sensibles. */
-import type { Db } from '../db.ts';
+/** Petits utilitaires partages pour journaliser les actions sensibles. */
+import type { Db } from '../db/contract.ts';
 import { writeAudit } from '../repositories/audit.ts';
 
 interface ActorInput {
@@ -15,13 +15,17 @@ interface ActorInput {
 }
 
 /**
- * Journalise une action. Ne lève jamais : une panne d'audit ne doit pas
- * interrompre une réponse déjà calculée, mais elle est signalée dans les logs.
+ * Journalise une action. Ne leve jamais : une panne d'audit ne doit pas
+ * interrompre une reponse deja calculee, mais elle est signalee dans les logs.
  */
-export function auditActor(db: Db, input: ActorInput): void {
+export async function auditActor(db: Db, input: ActorInput): Promise<void> {
   try {
-    writeAudit(db, input);
+    await writeAudit(db, input);
   } catch (error) {
-    console.error(JSON.stringify({ level: 'error', msg: 'audit_ecriture_impossible', action: input.action, error: String(error) }));
+    console.error(
+      JSON.stringify({ level: 'error', msg: 'audit_ecriture_impossible', action: input.action, error: String(error) }),
+    );
   }
 }
+
+

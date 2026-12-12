@@ -8,6 +8,7 @@ coverage/
 # Secrets et configuration locale (jamais versionnés)
 .env
 .env.*
+.dev.vars
 !.env.example
 *.pem
 *.key
@@ -27,3 +28,6 @@ data/
 .DS_Store
 Thumbs.db
 *.log
+
+# Etat local Wrangler (jamais versionne)
+.wrangler/

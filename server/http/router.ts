@@ -3,11 +3,12 @@
  * Aucune expression régulière construite à partir d'une entrée : les motifs
  * sont déclarés ici, typés et testés.
  */
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { PortableRequest, PortableResponse } from './context.ts';
 
 export interface RequestContext {
-  req: IncomingMessage;
-  res: ServerResponse;
+  /** Requête portable : aucune dépendance à `node:http`, donc utilisable en Worker. */
+  req: PortableRequest;
+  res: PortableResponse;
   method: string;
   pathname: string;
   search: URLSearchParams;

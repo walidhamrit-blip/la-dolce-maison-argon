@@ -1,11 +1,11 @@
 /** npm run backup — sauvegarde locale vérifiée (base + manifeste). */
 import { loadConfig } from '../config.ts';
-import { openDatabase } from '../db.ts';
+import { openMigratedDb } from '../db/sqlite.ts';
 import { createBackup, verifyBackup } from '../services/backup.ts';
 
 const config = loadConfig();
-const db = openDatabase(`${config.dataDir}/shop.db`);
-const { directory, manifest } = createBackup(db, config.dataDir);
+const db = await openMigratedDb(`${config.dataDir}/shop.db`);
+const { directory, manifest } = await createBackup(db, config.dataDir);
 const check = verifyBackup(directory);
 db.close();
 

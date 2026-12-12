@@ -6,7 +6,7 @@
  */
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Db } from '../db.ts';
+import { id, type Db } from '../db/contract.ts';
 import { sha256Bytes } from '../ids.ts';
 import { appliedMigrations } from '../migrations.ts';
 
@@ -29,16 +29,23 @@ const TRACKED_TABLES = [
   'audit_events',
 ] as const;
 
-export function createBackup(db: Db, dataDir: string): { directory: string; manifest: BackupManifest } {
+/**
+ * Sauvegarde locale : necessite un moteur fichier. Sur D1, la sauvegarde passe
+ * par `d1 export` — ce service n'a donc pas vocation a y tourner.
+ */
+export async function createBackup(
+  db: Db & { path: string; checkpoint?: () => Promise<void> },
+  dataDir: string,
+): Promise<{ directory: string; manifest: BackupManifest }> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const directory = join(dataDir, 'backups', stamp);
   mkdirSync(directory, { recursive: true });
 
   // Rend le fichier principal complet avant la copie.
   try {
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    await db.checkpoint?.();
   } catch {
-    // En mémoire (tests) : aucun checkpoint possible, la copie est sans objet.
+    // En memoire (tests) : aucun checkpoint possible, la copie est sans objet.
   }
 
   const target = join(directory, 'shop.db');
@@ -48,11 +55,11 @@ export function createBackup(db: Db, dataDir: string): { directory: string; mani
 
   const tables: Record<string, number> = {};
   for (const table of TRACKED_TABLES) {
-    const row = db.get<{ c: number }>(`SELECT count(*) AS c FROM "${table}"`);
+    const row = await db.get<{ c: number }>(`SELECT count(*) AS c FROM ${id(table)}`);
     tables[table] = Number(row?.c ?? 0);
   }
 
-  const migrations = appliedMigrations(db);
+  const migrations = await appliedMigrations(db);
   const manifest: BackupManifest = {
     created_at: new Date().toISOString(),
     schema_version: migrations.at(-1) ?? 'none',
