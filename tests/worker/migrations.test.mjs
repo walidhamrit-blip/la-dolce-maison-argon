@@ -27,22 +27,24 @@ async function objects(type) {
 }
 
 describe('application des migrations', () => {
-  test('les quatre migrations sont decouvertes dans l ordre', () => {
+  test('les migrations sont decouvertes dans l ordre', () => {
     assert.deepEqual(listMigrationFiles(), [
       '001_socle.sql',
       '002_media.sql',
       '003_acces.sql',
       '004_audit_index.sql',
+      '005_totp_lockout.sql',
     ]);
   });
 
-  test('la premiere application execute les quatre fichiers', async () => {
+  test('la premiere application execute tous les fichiers', async () => {
     const executed = await applyMigrations(db);
     assert.deepEqual(executed, [
       '001_socle.sql',
       '002_media.sql',
       '003_acces.sql',
       '004_audit_index.sql',
+      '005_totp_lockout.sql',
     ]);
   });
 
@@ -50,7 +52,8 @@ describe('application des migrations', () => {
     const again = await applyMigrations(db);
     assert.deepEqual(again, []);
     const rows = await db.prepare('SELECT COUNT(*) AS n FROM d1_migrations').first();
-    assert.equal(rows.n, 4);
+    // Une ligne de journal par fichier de migration applique.
+    assert.equal(rows.n, listMigrationFiles().length);
   });
 
   test('rejouer un fichier sans journal echoue : le suivi est indispensable', async () => {

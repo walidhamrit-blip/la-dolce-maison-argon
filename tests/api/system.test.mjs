@@ -18,7 +18,7 @@ test('GET /api/health répond et déclare la Phase 1 locale', async () => {
   assert.equal(res.json.phase, 'phase-1-local');
   assert.equal(res.json.engine, 'sqlite');
   assert.equal(res.json.orders_enabled, false);
-  assert.deepEqual(res.json.migrations, ['001_socle', '002_media', '003_acces', '004_audit_index']);
+  assert.deepEqual(res.json.migrations, ['001_socle', '002_media', '003_acces', '004_audit_index', '005_totp_lockout']);
 });
 
 test('GET /api/phase déclare les fonctionnalités encore inactives', async () => {

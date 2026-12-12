@@ -10,7 +10,7 @@ import { auditStatement, writeAudit, listAudit } from '../../server/repositories
 test('les migrations s’appliquent une seule fois', async () => {
   const db = await openMemoryDatabase();
   const first = await appliedMigrations(db);
-  assert.deepEqual(first, ['001_socle', '002_media', '003_acces', '004_audit_index']);
+  assert.deepEqual(first, ['001_socle', '002_media', '003_acces', '004_audit_index', '005_totp_lockout']);
   // Réexécuter migrate ne réapplique rien et ne lève pas d'erreur.
   assert.deepEqual(await migrate(db), []);
   await db.close();

@@ -9,12 +9,21 @@
  * Le jeton n'est jamais stocké : seule son empreinte SHA-256 est en base.
  */
 import type { BatchStatement, Db } from '../db/contract.ts';
+import { tookExactlyOne } from '../db/guards.ts';
 import { expectExactlyOne } from '../db/guards.ts';
 import { newId, randomToken, sha256Hex } from '../ids.ts';
 
 export const SESSION_RULES = {
   absoluteMs: 8 * 60 * 60 * 1000,
   idleMs: 30 * 60 * 1000,
+  /**
+   * Session « pending_totp » : la fenêtre du second facteur est COURTE.
+   * Une session non validée n'est pas une session, elle ne doit donc pas
+   * disposer des huit heures d'une session authentifiée. Sans cela, un mot de
+   * passe volé laissait une porte entrouverte pendant huit heures.
+   */
+  pendingAbsoluteMs: 5 * 60 * 1000,
+  pendingIdleMs: 5 * 60 * 1000,
 } as const;
 
 export type SessionState = 'pending_totp' | 'active';
@@ -54,8 +63,8 @@ export async function createSession(
       state,
       new Date(now).toISOString(),
       new Date(now).toISOString(),
-      new Date(now + SESSION_RULES.absoluteMs).toISOString(),
-      new Date(now + SESSION_RULES.idleMs).toISOString(),
+      new Date(now + (state === 'pending_totp' ? SESSION_RULES.pendingAbsoluteMs : SESSION_RULES.absoluteMs)).toISOString(),
+      new Date(now + (state === 'pending_totp' ? SESSION_RULES.pendingIdleMs : SESSION_RULES.idleMs)).toISOString(),
       context.ip ?? null,
       (context.userAgent ?? '').slice(0, 200) || null,
     ],
@@ -86,11 +95,22 @@ export async function resolveSession(db: Db, token: string, now = Date.now()): P
   const admin = await db.get<{ is_active: number }>(`SELECT is_active FROM admin_users WHERE id = ?`, [row.admin_id]);
   if (!admin || admin.is_active !== 1) return { ok: false, reason: 'inactive' };
 
-  await db.run(`UPDATE sessions SET last_seen_at = ?, idle_expires_at = ? WHERE id = ?`, [
-    new Date(now).toISOString(),
-    new Date(now + SESSION_RULES.idleMs).toISOString(),
-    row.id,
-  ]);
+  // Renouvellement CONDITIONNEL : la lecture ci-dessus peut etre perimee
+  // (revocation concurrente, expiration, desactivation du compte). L'UPDATE
+  // reverifie donc tout, et une seule ligne doit etre touchee. Sans cela, une
+  // session revoquee entre la lecture et l'ecriture etait prolongee quand meme.
+  const stamp = new Date(now).toISOString();
+  const renewed = await db.run(
+    `UPDATE sessions SET last_seen_at = ?, idle_expires_at = ?
+      WHERE id = ?
+        AND state = 'active'
+        AND revoked_at IS NULL
+        AND expires_at > ?
+        AND idle_expires_at > ?
+        AND EXISTS (SELECT 1 FROM admin_users WHERE id = sessions.admin_id AND is_active = 1)`,
+    [stamp, new Date(now + SESSION_RULES.idleMs).toISOString(), row.id, stamp, stamp],
+  );
+  if (!tookExactlyOne(renewed)) return { ok: false, reason: 'revoked' };
   return { ok: true, session: row, adminId: row.admin_id };
 }
 
@@ -99,15 +119,25 @@ export async function resolvePendingSession(db: Db, token: string, now = Date.no
   if (!token) return null;
   const row = await db.get<SessionRecord>(`SELECT * FROM sessions WHERE token_hash = ?`, [sha256Hex(token)]);
   if (!row || row.revoked_at || row.state !== 'pending_totp') return null;
+  // Expiration absolue ET inactivite, propres aux sessions en attente.
   if (Date.parse(row.expires_at) <= now) return null;
+  if (Date.parse(row.idle_expires_at) <= now) return null;
   return row;
 }
 
 /** Instruction de promotion, composable dans un lot atomique. */
-export function promoteSessionStatement(sessionId: string): BatchStatement {
+export function promoteSessionStatement(sessionId: string, now = Date.now()): BatchStatement {
   return {
-    sql: `UPDATE sessions SET state = 'active' WHERE id = ? AND state = 'pending_totp' AND revoked_at IS NULL`,
-    params: [sessionId],
+    sql: `UPDATE sessions SET state = 'active', expires_at = ?, idle_expires_at = ?
+           WHERE id = ? AND state = 'pending_totp' AND revoked_at IS NULL`,
+    // La fenetre courte appartient a la session EN ATTENTE. Une fois le second
+    // facteur valide, la session recoit les durees d'une session authentifiee —
+    // sinon l'utilisateur serait deconnecte 5 minutes apres sa connexion.
+    params: [
+      new Date(now + SESSION_RULES.absoluteMs).toISOString(),
+      new Date(now + SESSION_RULES.idleMs).toISOString(),
+      sessionId,
+    ],
   };
 }
 
@@ -115,10 +145,9 @@ export function promoteSessionStatement(sessionId: string): BatchStatement {
  * Promeut une session en attente. L'UPDATE est conditionnel : une session deja
  * active ou revoquee ne peut pas etre promue une seconde fois.
  */
-export async function promoteSession(db: Db, sessionId: string): Promise<void> {
-  const result = await db.run(`UPDATE sessions SET state = 'active' WHERE id = ? AND state = 'pending_totp' AND revoked_at IS NULL`, [
-    sessionId,
-  ]);
+export async function promoteSession(db: Db, sessionId: string, now = Date.now()): Promise<void> {
+  const statement = promoteSessionStatement(sessionId, now);
+  const result = await db.run(statement.sql, statement.params);
   expectExactlyOne(result, 'session_non_promouvable', 'Session déjà validée ou expirée.');
 }
 

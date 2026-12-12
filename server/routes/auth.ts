@@ -17,14 +17,23 @@ import { parseJsonObject, assertAllowedKeys, requiredString } from '../http/vali
 import { newId, randomToken, sha256Hex } from '../ids.ts';
 import { verifyPassword, verifyAgainstDummy, checkPasswordPolicy, hashPassword } from '../auth/password.ts';
 import { verifyTotp, qrDataUrl, createSecret, generateRecoveryCodes } from '../auth/totp.ts';
-import { checkLockout, recordAttempt, registerPasswordFailure, clearFailures, LOCKOUT, recordAttemptStatement } from '../auth/lockout.ts';
+import {
+  checkLockout,
+  recordAttempt,
+  registerPasswordFailure,
+  registerTotpFailure,
+  clearFailures,
+  accountLockedUntil,
+  recordAttemptStatement,
+  LOCKOUT,
+} from '../auth/lockout.ts';
 import {
   createSession,
   resolvePendingSession,
   promoteSession,
   revokeSession,
   resolveSession,
-  SESSION_RULES, promoteSessionStatement } from '../auth/sessions.ts';
+  SESSION_RULES, promoteSessionStatement, revokeAllSessionsStatement } from '../auth/sessions.ts';
 import {
   findByEmail,
   findById,
@@ -47,6 +56,7 @@ import {
   CSRF_COOKIE,
 } from '../auth/permissions.ts';
 import { auditActor } from '../services/audit-helpers.ts';
+import { applyPasswordChange } from '../auth/password-change.ts';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -155,10 +165,31 @@ export function authRoutes(db: Db, config: AppConfig): Route[] {
         const code = requiredString(payload, 'code', { max: 6, label: 'code' }).replace(/\s/g, '');
         const token = readCookie(req, SESSION_COOKIE);
         const pending = await resolvePendingSession(db, token ?? '');
-        if (!pending) throw new HttpError(401, 'totp_session_invalid', 'Session de vérification expirée. Reconnectez-vous.');
+        if (!pending) {
+          // Cookie perime : on le retire, sinon le navigateur continue de
+          // l'envoyer et l'utilisateur reste bloque sur un message d'erreur.
+          clearSessionCookies(res);
+          throw new HttpError(401, 'totp_session_invalid', 'Session de vérification expirée. Reconnectez-vous.');
+        }
 
         const admin = await findById(db, pending.admin_id);
-        if (!admin || admin.is_active !== 1) throw new HttpError(401, 'invalid_credentials', 'Connexion impossible.');
+        if (!admin || admin.is_active !== 1) {
+          await revokeSession(db, pending.id);
+          clearSessionCookies(res);
+          throw new HttpError(401, 'invalid_credentials', 'Connexion impossible.');
+        }
+
+        // Un compte verrouille ne peut pas valider un second facteur, meme avec
+        // le bon code : le verrouillage porte sur le compte, pas sur un facteur.
+        const lockedUntil = await accountLockedUntil(db, admin.id);
+        if (lockedUntil) {
+          await revokeSession(db, pending.id);
+          clearSessionCookies(res);
+          throw new HttpError(429, 'locked', 'Compte temporairement verrouillé.', {
+            retryAfterSeconds: Math.max(1, Math.ceil((Date.parse(lockedUntil) - Date.now()) / 1000)),
+          });
+        }
+
         const secret = await readTotpSecret(db, admin.id, config.appSecret);
         const totpRow = await getTotp(db, admin.id);
         if (!secret || !totpRow) throw new HttpError(409, 'totp_missing', 'Double authentification non configurée.');
@@ -166,6 +197,7 @@ export function authRoutes(db: Db, config: AppConfig): Route[] {
         const ip = clientIp(req);
         const result = verifyTotp(secret, admin.email, code, totpRow.last_step);
         if (!result.ok) {
+          const outcome = await registerTotpFailure(db, admin.id);
           await recordAttempt(db, {
             email: admin.email,
             kind: 'totp',
@@ -173,9 +205,29 @@ export function authRoutes(db: Db, config: AppConfig): Route[] {
             reason: result.reason,
             ip,
           });
-          await revokeSession(db, pending.id);
-          clearSessionCookies(res);
-          throw new HttpError(401, 'totp_invalid', 'Code incorrect. Reconnectez-vous.');
+
+          // Décision B1 : la cinquième erreur verrouille le compte ET révoque la
+          // session en attente. Les tentatives 1 à 4 laissent la session valide
+          // pour que l'utilisateur puisse réessayer sans se reconnecter.
+          if (outcome.lockedUntil) {
+            await revokeSession(db, pending.id);
+            clearSessionCookies(res);
+            await auditActor(db, {
+              actorId: admin.id,
+              actorLabel: admin.display_name,
+              action: 'auth.totp_locked',
+              entityType: 'admin_user',
+              entityId: admin.id,
+              summary: `Compte verrouillé après ${outcome.failures} codes de second facteur erronés.`,
+            });
+            throw new HttpError(429, 'locked', 'Trop de codes erronés. Compte verrouillé 15 minutes.', {
+              retryAfterSeconds: Math.round(LOCKOUT.lockMs / 1000),
+            });
+          }
+
+          throw new HttpError(401, 'totp_invalid', 'Code incorrect.', {
+            attemptsRemaining: outcome.attemptsRemaining,
+          });
         }
 
         // 1) Anti-rejeu : la consommation du pas de temps est une unite de travail
@@ -188,11 +240,23 @@ export function authRoutes(db: Db, config: AppConfig): Route[] {
           clearSessionCookies(res);
           throw new HttpError(401, 'totp_replay', 'Code déjà utilisé. Reconnectez-vous.');
         }
-        // 2) Le reste est atomique : session active + trace de connexion.
+
+        // 2) Promotion VERIFIEE, seule : le resultat conditionnel est controle.
+        //    Une session revoquee, expiree ou deja promue ne doit jamais produire
+        //    une reponse de connexion reussie.
+        try {
+          await promoteSession(db, pending.id);
+        } catch {
+          await revokeSession(db, pending.id);
+          clearSessionCookies(res);
+          throw new HttpError(401, 'totp_session_invalid', 'Session de vérification expirée. Reconnectez-vous.');
+        }
+
+        // 3) Ecritures de SUCCES : uniquement apres promotion confirmee.
         await db.batch([
-          promoteSessionStatement(pending.id),
           touchLastLoginStatement(admin.id),
           recordAttemptStatement({ email: admin.email, kind: 'totp', outcome: 'success', ip }),
+          { sql: `UPDATE admin_users SET failed_totp = 0 WHERE id = ?`, params: [admin.id] },
         ]);
         await auditActor(db, {
           actorId: admin.id,
@@ -328,15 +392,35 @@ export function authRoutes(db: Db, config: AppConfig): Route[] {
         const pending = await resolvePendingSession(db, token ?? '');
         if (!pending) throw new HttpError(401, 'totp_session_invalid', 'Session expirée. Reconnectez-vous.');
         const admin = await findById(db, pending.admin_id);
-        if (!admin || admin.email !== email) throw new HttpError(401, 'invalid_credentials', 'Connexion impossible.');
+        // Etat du compte verifie ICI AUSSI : un code de secours ne doit pas
+        // contourner la desactivation d'un compte.
+        if (!admin || admin.email !== email || admin.is_active !== 1) {
+          await revokeSession(db, pending.id);
+          throw new HttpError(401, 'invalid_credentials', 'Connexion impossible.');
+        }
+        if (await accountLockedUntil(db, admin.id)) {
+          await revokeSession(db, pending.id);
+          throw new HttpError(429, 'locked', 'Compte temporairement verrouillé.', {
+            retryAfterSeconds: Math.round(LOCKOUT.lockMs / 1000),
+          });
+        }
 
         if (!await consumeRecoveryCode(db, admin.id, code)) {
           await recordAttempt(db, { email, kind: 'recovery', outcome: 'failure', reason: 'bad_code', ip: clientIp(req) });
           throw new HttpError(401, 'recovery_invalid', 'Code de secours invalide ou déjà utilisé.');
         }
         const remaining = await countUnusedRecoveryCodes(db, admin.id);
-        await promoteSession(db, pending.id);
-        await recordAttempt(db, { email, kind: 'recovery', outcome: 'success', ip: clientIp(req) });
+        // Promotion verifiee : echec => aucune ecriture de succes.
+        try {
+          await promoteSession(db, pending.id);
+        } catch {
+          await revokeSession(db, pending.id);
+          throw new HttpError(401, 'totp_session_invalid', 'Session expirée. Reconnectez-vous.');
+        }
+        await db.batch([
+          recordAttemptStatement({ email, kind: 'recovery', outcome: 'success', ip: clientIp(req) }),
+          { sql: `UPDATE admin_users SET failed_totp = 0 WHERE id = ?`, params: [admin.id] },
+        ]);
         await auditActor(db, {
           actorId: admin.id,
           action: 'auth.recovery_used',
@@ -370,19 +454,23 @@ export function authRoutes(db: Db, config: AppConfig): Route[] {
           throw new HttpError(401, 'invalid_credentials', 'Mot de passe actuel incorrect.');
         }
         const hash = await hashPassword(next);
-        await db.run(`UPDATE admin_users SET password_hash = ?, updated_at = ?, version = version + 1 WHERE id = ?`, [
-          hash,
-          new Date().toISOString(),
-          admin.adminId,
-        ]);
+        // Unite de travail unique : nouveau mot de passe ET revocation de toutes
+        // les autres sessions. La session courante est conservee (politique
+        // retenue : l'utilisateur qui vient de prouver son mot de passe actuel
+        // ne se deconnecte pas lui-meme), les autres tombent immediatement.
+        const { revokedOthers } = await applyPasswordChange(db, {
+          adminId: admin.adminId,
+          passwordHash: hash,
+          keepSessionId: admin.sessionId,
+        });
         await auditActor(db, {
           actorId: admin.adminId,
           action: 'auth.password_changed',
           entityType: 'admin_user',
           entityId: admin.adminId,
-          summary: 'Mot de passe modifié ; autres sessions à révoquer.',
+          summary: `Mot de passe modifié ; ${revokedOthers} autre(s) session(s) révoquée(s).`,
         });
-        return { ok: true, note: 'Révoquez les autres sessions depuis la page Sécurité.' };
+        return { ok: true, revokedSessions: revokedOthers };
       },
     },
 

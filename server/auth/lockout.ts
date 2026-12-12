@@ -4,6 +4,7 @@
  * Deux portées indépendantes : par compte et par adresse IP.
  */
 import type { BatchStatement, Db } from '../db/contract.ts';
+import { tookExactlyOne } from '../db/guards.ts';
 
 export const LOCKOUT = {
   maxFailures: 5,
@@ -101,4 +102,69 @@ export async function clearFailures(db: Db, email: string): Promise<void> {
     new Date().toISOString(),
     email,
   ]);
+}
+
+/**
+ * Politique du second facteur — décision B1.
+ *
+ * Tentatives 1 à 4 : la session en attente RESTE valide, l'utilisateur réessaie
+ * sans se reconnecter. Cinquième erreur : verrouillage du compte et révocation
+ * de la session en attente.
+ *
+ * Le compteur est `admin_users.failed_totp`, distinct de `failed_password` :
+ * se tromper de code TOTP ne doit pas verrouiller la connexion par mot de passe,
+ * et inversement.
+ */
+export const TOTP_POLICY = { maxFailures: 5 } as const;
+
+export interface TotpFailureOutcome {
+  /** Nombre d'échecs après cette tentative. */
+  failures: number;
+  /** Renseigné si CETTE tentative vient de déclencher le verrouillage. */
+  lockedUntil?: string;
+  /** Tentatives restantes avant verrouillage (0 quand verrouillé). */
+  attemptsRemaining: number;
+}
+
+/** Verrouillage courant du compte, ou null. */
+export async function accountLockedUntil(db: Db, adminId: string, now = Date.now()): Promise<string | null> {
+  const row = await db.get<{ locked_until: string | null }>(`SELECT locked_until FROM admin_users WHERE id = ?`, [adminId]);
+  const until = row?.locked_until ?? null;
+  return until && Date.parse(until) > now ? until : null;
+}
+
+/**
+ * Enregistre un échec de second facteur, atomiquement :
+ * incrément du compteur dédié, puis verrouillage conditionnel si le seuil est
+ * atteint. La seconde instruction porte elle-même sa condition : sur D1, un
+ * `UPDATE` sans effet ne fait pas échouer le lot, donc c'est `changes` qui
+ * indique si le verrouillage a réellement eu lieu.
+ */
+export async function registerTotpFailure(db: Db, adminId: string, now = Date.now()): Promise<TotpFailureOutcome> {
+  const stamp = new Date(now).toISOString();
+  const until = new Date(now + LOCKOUT.lockMs).toISOString();
+  const results = await db.batch([
+    {
+      sql: `UPDATE admin_users SET failed_totp = failed_totp + 1, updated_at = ? WHERE id = ?`,
+      params: [stamp, adminId],
+    },
+    {
+      sql: `UPDATE admin_users SET locked_until = ?, updated_at = ?
+             WHERE id = ? AND failed_totp >= ? AND (locked_until IS NULL OR locked_until <= ?)`,
+      params: [until, stamp, adminId, TOTP_POLICY.maxFailures, stamp],
+    },
+  ]);
+  const row = await db.get<{ failed_totp: number }>(`SELECT failed_totp FROM admin_users WHERE id = ?`, [adminId]);
+  const failures = Number(row?.failed_totp ?? 0);
+  const justLocked = tookExactlyOne(results[1]);
+  return {
+    failures,
+    lockedUntil: justLocked ? until : undefined,
+    attemptsRemaining: Math.max(0, TOTP_POLICY.maxFailures - failures),
+  };
+}
+
+/** Remet le compteur de second facteur à zéro (connexion réussie). */
+export async function clearTotpFailures(db: Db, adminId: string, now = Date.now()): Promise<void> {
+  await db.run(`UPDATE admin_users SET failed_totp = 0, updated_at = ? WHERE id = ?`, [new Date(now).toISOString(), adminId]);
 }

@@ -26,7 +26,10 @@ import {
   replaceRecoveryCodes,
   saveTotpSecret,
 } from '../../server/repositories/admin.ts';
-import { createSession, promoteSession } from '../../server/auth/sessions.ts';
+import { createSession, promoteSession, resolveSession, SESSION_RULES } from '../../server/auth/sessions.ts';
+import { accountLockedUntil, registerTotpFailure, TOTP_POLICY } from '../../server/auth/lockout.ts';
+import { applyPasswordChange } from '../../server/auth/password-change.ts';
+import { revokeSession } from '../../server/auth/sessions.ts';
 import { getSettings, updateSettings } from '../../server/repositories/settings.ts';
 import { applyMigrations, openLocalDb } from '../worker/helpers.mjs';
 
@@ -77,6 +80,67 @@ async function scenario(db) {
     (error) => error instanceof StateConflictError && error.code === 'session_non_promouvable',
     'une session deja active ne doit pas etre promue deux fois',
   );
+
+  // --- 5 echecs TOTP : compteur dedie, verrouillage, independance ---
+  const lockAdmin = await createAdmin(db, {
+    email: 'verrou@exemple.ly',
+    displayName: 'Verrou',
+    passwordHash: 'scrypt$faux$faux',
+  });
+  for (let i = 1; i <= TOTP_POLICY.maxFailures; i += 1) {
+    const outcome = await registerTotpFailure(db, lockAdmin.id);
+    assert.equal(outcome.failures, i);
+    assert.equal(outcome.attemptsRemaining, TOTP_POLICY.maxFailures - i);
+    if (i < TOTP_POLICY.maxFailures) assert.equal(outcome.lockedUntil, undefined, 'pas de verrou avant le 5e echec');
+    else assert.notEqual(outcome.lockedUntil, undefined, 'le 5e echec verrouille');
+  }
+  assert.notEqual(await accountLockedUntil(db, lockAdmin.id), null);
+  const counters = await db.get('SELECT failed_password, failed_totp FROM admin_users WHERE id = ?', [lockAdmin.id]);
+  assert.equal(counters.failed_totp, 5);
+  assert.equal(counters.failed_password, 0, 'le compteur mot de passe reste independant');
+
+  // --- fenetres de session : courte en attente, longue une fois promue ---
+  const pending = await createSession(db, lockAdmin.id, 'pending_totp', {});
+  const window = await db.get('SELECT created_at, expires_at, idle_expires_at FROM sessions WHERE id = ?', [pending.record.id]);
+  assert.equal(Date.parse(window.expires_at) - Date.parse(window.created_at), SESSION_RULES.pendingAbsoluteMs);
+  assert.equal(Date.parse(window.idle_expires_at) - Date.parse(window.created_at), SESSION_RULES.pendingIdleMs);
+  await promoteSession(db, pending.record.id);
+  const promotedWindow = await db.get('SELECT created_at, expires_at FROM sessions WHERE id = ?', [pending.record.id]);
+  const promotedDelta = Date.parse(promotedWindow.expires_at) - Date.parse(promotedWindow.created_at);
+  // Tolerance : la promotion est calculee a son propre instant, quelques
+  // millisecondes apres la creation.
+  assert.ok(
+    promotedDelta > SESSION_RULES.pendingAbsoluteMs && promotedDelta <= SESSION_RULES.absoluteMs + 1000,
+    `duree apres promotion inattendue : ${promotedDelta}`,
+  );
+
+  // --- resolveSession refuse une session revoquee au moment du renouvellement ---
+  const live = await createSession(db, lockAdmin.id, 'active', {});
+  await revokeSession(db, live.record.id);
+  const afterRevoke = await resolveSession(db, live.token);
+  assert.equal(afterRevoke.ok, false, 'une session revoquee ne doit pas etre renouvelee');
+
+  // --- changement de mot de passe : atomique, conserve la session courante ---
+  const keep = await createSession(db, lockAdmin.id, 'active', {});
+  const other = await createSession(db, lockAdmin.id, 'active', {});
+  const change = await applyPasswordChange(db, {
+    adminId: lockAdmin.id,
+    passwordHash: 'scrypt$nouveau$nouveau',
+    keepSessionId: keep.record.id,
+  });
+  assert.ok(change.revokedOthers >= 1, 'au moins une autre session revoquee');
+  assert.equal((await resolveSession(db, keep.token)).ok, true, 'la session courante survit');
+  assert.equal((await resolveSession(db, other.token)).ok, false, 'les autres tombent');
+  const cleared = await db.get('SELECT failed_password, failed_totp, locked_until FROM admin_users WHERE id = ?', [lockAdmin.id]);
+  assert.equal(cleared.failed_totp, 0);
+  assert.equal(cleared.locked_until, null);
+
+  // --- creation d'administrateur : trace d'audit dans le meme lot ---
+  const traces = await db.query(
+    `SELECT entity_id FROM audit_events WHERE action = 'admin.created' AND entity_id = ?`,
+    [lockAdmin.id],
+  );
+  assert.equal(traces.length, 1, 'la creation doit laisser une trace');
 
   // --- reglages : le controle de version resiste sur les deux moteurs ---
   const current = await getSettings(db);

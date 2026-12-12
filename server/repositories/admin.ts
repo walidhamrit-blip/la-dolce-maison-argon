@@ -6,6 +6,7 @@
  * sur D1, un UPDATE qui ne correspond a aucune ligne ne fait PAS echouer le lot.
  */
 import type { BatchStatement, Db } from '../db/contract.ts';
+import { auditStatement } from './audit.ts';
 import { expectExactlyOne, tookExactlyOne } from '../db/guards.ts';
 import { newId, sha256Hex } from '../ids.ts';
 import { sealSecret, openSecret, type SealedSecret } from '../auth/crypto.ts';
@@ -69,6 +70,17 @@ export async function createAdmin(
       sql: `INSERT INTO admin_user_roles (admin_id, role_key, granted_at, granted_by) VALUES (?, ?, ?, ?)`,
       params: [id, role, stamp, 'system'],
     })),
+    // L'audit fait partie de LA MEME unite de travail : jamais de compte sans
+    // trace, jamais de trace sans compte. (Le rapport du bloc 2 annoncait cet
+    // audit alors qu'il etait absent du code : ecart corrige ici.)
+    auditStatement({
+      actorId: id,
+      actorLabel: 'system',
+      action: 'admin.created',
+      entityType: 'admin_user',
+      entityId: id,
+      summary: `Création du compte administrateur ${input.email.trim().toLowerCase()} avec les rôles : ${roles.join(', ')}.`,
+    }),
   ]);
   const created = await findById(db, id);
   if (!created) throw new Error('admin_creation_incoherente');
