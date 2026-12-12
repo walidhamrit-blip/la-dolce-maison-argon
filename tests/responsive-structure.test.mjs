@@ -18,6 +18,14 @@ test('responsive : viewport et commandes de navigation conservés dans les deux 
   assert.match(app, /block sm:inline italic text-\[#B9975B\]/);
 });
 
+test('responsive : sous-titre du logo lisible et capable de revenir à la ligne sur mobile', () => {
+  const subtitle = app.match(/<div className="([^"]+)"\>\{t\('tagline'\)\}<\/div>/);
+  assert.ok(subtitle, 'sous-titre du logo absent');
+  assert.ok(subtitle[1].includes('max-sm:text-[10px]'));
+  assert.ok(subtitle[1].includes('sm:text-[9px]'));
+  assert.ok(!subtitle[1].includes('max-sm:whitespace-nowrap'));
+});
+
 test('responsive : panneau panier défilable et centrage physique identique en RTL et LTR', () => {
   assert.match(app, /fixed top-0 bottom-0 z-\[86\] w-full max-w-\[420px\] overflow-y-auto/);
   assert.match(app, /flex-1 min-h-0 overflow-y-auto p-5/);

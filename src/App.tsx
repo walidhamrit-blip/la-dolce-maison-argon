@@ -148,7 +148,7 @@ export default function App(){
           </nav>
           <a href="#top" className="text-center min-w-0 flex-1 sm:flex-none sm:shrink-0">
             <div dir="ltr" className="font-display text-[clamp(0.6875rem,3.5vw,1rem)] sm:text-[22px] md:text-[26px] xl:text-[22px] 2xl:text-[26px] leading-none tracking-[0.08em] sm:tracking-[0.18em] xl:tracking-[0.1em] 2xl:tracking-[0.18em] font-semibold"><span className="whitespace-nowrap">LA DOLCE</span>{' '}<span className="block sm:inline italic text-[#B9975B]">MAISON</span></div>
-            <div className="text-[7px] max-sm:text-[5px] max-sm:tracking-normal max-sm:whitespace-nowrap leading-tight tracking-[0.04em] sm:text-[9px] sm:tracking-[0.42em] uppercase text-[#B9975B] mt-1">{t('tagline')}</div>
+            <div className="text-[7px] max-sm:text-[10px] max-sm:leading-[1.05] max-sm:tracking-normal leading-tight tracking-[0.04em] sm:text-[9px] sm:tracking-[0.42em] uppercase text-[#B9975B] mt-1">{t('tagline')}</div>
           </a>
           <div className="flex items-center gap-0 sm:gap-1 md:gap-3 flex-none sm:flex-1 justify-end">
             <nav className="hidden xl:flex items-center gap-3 2xl:gap-7 text-[13px] tracking-[0.14em] uppercase font-medium me-1 2xl:me-3 whitespace-nowrap">
