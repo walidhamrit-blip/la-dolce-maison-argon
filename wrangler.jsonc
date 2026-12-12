@@ -1,0 +1,30 @@
+{
+  // B3.1 Bloc A — configuration PREVIEW uniquement.
+  // Aucune ressource distante n'est créée par ce fichier : il sert au
+  // developpement local (wrangler dev / d1 --local) et aux tests.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ldm-b3-preview",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": false },
+
+  // Base LOCALE de travail. L'identifiant est un UUID fictif documente :
+  // il ne correspond a aucune base existante et ne doit jamais etre cree ici.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ldm-b3-preview",
+      "database_id": "00000000-0000-4000-8000-0000000b31ab",
+      "migrations_dir": "migrations/d1"
+    }
+  ],
+
+  // Environnement de PRODUCTION volontairement distinct et volontairement vide :
+  // pas de binding D1, donc aucune base de production ne peut etre atteinte
+  // depuis cette configuration. Il sera complete lors de la mise en production.
+  "env": {
+    "production": {
+      "name": "ldm-production"
+    }
+  }
+}

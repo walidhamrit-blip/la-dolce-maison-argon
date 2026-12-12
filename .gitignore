@@ -27,3 +27,6 @@ data/
 .DS_Store
 Thumbs.db
 *.log
+
+# Etat local Wrangler (jamais versionne)
+.wrangler/
