@@ -1,0 +1,29 @@
+# Dépendances et artefacts de build
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+
+# Secrets et configuration locale (jamais versionnés)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Données locales : base, médias importés, sauvegardes
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Fichiers générés par l'environnement de prévisualisation
+.vite-source-tags.js
+
+# Divers
+.DS_Store
+Thumbs.db
+*.log

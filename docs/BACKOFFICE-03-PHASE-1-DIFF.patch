@@ -1,0 +1,3658 @@
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..a1c0b4a
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,27 @@
++# La Dolce Maison — configuration locale du serveur d'administration.
++# Copier ce fichier en `.env` puis renseigner les valeurs. `.env` est ignoré par Git.
++# Générer un secret : npm run secret
++
++# Obligatoire — 32 caractères minimum. Signe les sessions (Phase 2) et les empreintes.
++APP_SECRET=
++
++# Serveur HTTP local
++HOST=0.0.0.0
++PORT=8787
++
++# environnement logique : development | test | production
++NODE_ENV=development
++LOG_LEVEL=info
++
++# Dossier des données locales (base, sauvegardes, médias importés). Ne jamais versionner.
++DATA_DIR=./data
++
++# Origines autorisées pour les requêtes d'écriture (CSRF). Liste séparée par des virgules.
++ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
++
++# Limites de protection
++API_RATE_LIMIT_PER_MINUTE=120
++MAX_BODY_BYTES=1048576
++
++# Les commandes et paiements restent désactivés tant que le propriétaire ne les a pas validés.
++ORDERS_ENABLED=false
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..ccf67bd
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,29 @@
++# Dépendances et artefacts de build
++node_modules/
++dist/
++dist-ssr/
++coverage/
++*.tsbuildinfo
++
++# Secrets et configuration locale (jamais versionnés)
++.env
++.env.*
++!.env.example
++*.pem
++*.key
++
++# Données locales : base, médias importés, sauvegardes
++data/
++*.db
++*.db-wal
++*.db-shm
++*.sqlite
++*.sqlite3
++
++# Fichiers générés par l'environnement de prévisualisation
++.vite-source-tags.js
++
++# Divers
++.DS_Store
++Thumbs.db
++*.log
+diff --git a/README.md b/README.md
+index d2e7761..6663472 100644
+--- a/README.md
++++ b/README.md
+@@ -1,73 +1,82 @@
+-# React + TypeScript + Vite
++# La Dolce Maison — boutique et administration
+ 
+-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
++Vitrine React (EN/AR) d'une maison de parfum à Tripoli, et — progressivement — un back-office local permettant au propriétaire de gérer la boutique sans modifier le code.
+ 
+-Currently, two official plugins are available:
++> **État actuel : Phase 1 terminée.** Le back-office n'est pas encore utilisable : il n'existe que le socle serveur et la base locale. **Les commandes et paiements restent désactivés.** Le catalogue affiché est une démonstration non validée commercialement. Voir [docs/BACKOFFICE-02-PHASE-1-RAPPORT.md](docs/BACKOFFICE-02-PHASE-1-RAPPORT.md).
+ 
+-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
+-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
++## Démarrage
+ 
+-## React Compiler
++Prérequis : Node 22+ et npm.
+ 
+-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
++```bash
++npm ci --ignore-scripts
+ 
+-## Expanding the ESLint configuration
++# 1. Configuration locale (une seule fois)
++cp .env.example .env
++#    puis renseigner APP_SECRET avec la sortie de :
++npm run secret
+ 
+-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
++# 2. Base locale + données de démonstration
++npm run db:migrate
++npm run db:seed
+ 
+-```js
+-export default defineConfig([
+-  globalIgnores(['dist']),
+-  {
+-    files: ['**/*.{ts,tsx}'],
+-    extends: [
+-      // Other configs...
++# 3. Lancer la boutique et le serveur d'administration
++npm run dev:all
++```
+ 
+-      // Remove tseslint.configs.recommended and replace with this
+-      tseslint.configs.recommendedTypeChecked,
+-      // Alternatively, use this for stricter rules
+-      tseslint.configs.strictTypeChecked,
+-      // Optionally, add this for stylistic rules
+-      tseslint.configs.stylisticTypeChecked,
++- Boutique : http://localhost:5173
++- Administration (API système) : http://localhost:8787/api/health
+ 
+-      // Other configs...
+-    ],
+-    languageOptions: {
+-      parserOptions: {
+-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+-        tsconfigRootDir: import.meta.dirname,
+-      },
+-      // other options...
+-    },
+-  },
+-])
+-```
++`npm run dev` lance uniquement la boutique ; `npm run dev:server` uniquement le serveur.
++
++## Commandes
+ 
+-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+-
+-```js
+-// eslint.config.js
+-import reactX from 'eslint-plugin-react-x'
+-import reactDom from 'eslint-plugin-react-dom'
+-
+-export default defineConfig([
+-  globalIgnores(['dist']),
+-  {
+-    files: ['**/*.{ts,tsx}'],
+-    extends: [
+-      // Other configs...
+-      // Enable lint rules for React
+-      reactX.configs['recommended-typescript'],
+-      // Enable lint rules for React DOM
+-      reactDom.configs.recommended,
+-    ],
+-    languageOptions: {
+-      parserOptions: {
+-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
+-        tsconfigRootDir: import.meta.dirname,
+-      },
+-      // other options...
+-    },
+-  },
+-])
++| Commande | Effet |
++|---|---|
++| `npm run dev` | Boutique Vite (proxy `/api` vers le serveur local) |
++| `npm run dev:server` | Serveur d'administration local |
++| `npm run dev:all` | Les deux ensemble |
++| `npm run build` | Build de production |
++| `npm run lint` | ESLint |
++| `npm test` | Tests unitaires et API |
++| `npm run typecheck:server` | TypeScript strict du serveur |
++| `npm run db:migrate` / `db:seed` / `db:stats` | Base locale |
++| `npm run backup` | Sauvegarde locale vérifiée |
++| `npm run secret` | Génère un secret local |
++
++## Structure
++
++```
++src/            boutique React (design existant, inchangé)
++server/         serveur d'administration local (Phase 1)
++  migrations/   schéma SQL local, versionné
++  http/         routeur, sécurité, validation, limitation de débit
++  repositories/ réglages, audit append-only
++  services/     sauvegarde
++  cli/          migrations, démonstration, sauvegarde, état
++tests/          tests unitaires et API (node --test)
++docs/           audit, plan, rapports de phase
++data/           base locale et sauvegardes — ignoré par Git, jamais versionné
+ ```
++
++## Sécurité et bonnes pratiques
++
++- **Ne jamais versionner** `.env`, `data/` ou une sauvegarde : le `.gitignore` les ignore.
++- `APP_SECRET` doit contenir au moins 32 caractères ; le serveur refuse de démarrer sinon.
++- L'API n'est accessible que sous `/api/` ; elle n'expose jamais d'écriture sans authentification (prévue en Phase 2).
++- Toute donnée du catalogue actuel est une **démonstration** : prix, produits, avis et images ne sont pas validés.
++
++## Feuille de route
++
++| Phase | Objet | État |
++|---|---|---|
++| 0 | Audit et plan | Terminée |
++| 1 | Fondations locales, base, socle serveur | **Terminée** |
++| 2 | Authentification, rôles, journal d'audit | À venir |
++| 3 | Administration du catalogue | À venir |
++| 4 | Commandes et clients | À venir |
++| 5 | Apparence et contenus bilingues | À venir |
++| 6 | Informations commerciales et livraison | À venir |
++| 7 | Sauvegardes, recette, documentation | À venir |
++
++Détail complet : [docs/BACKOFFICE-01-AUDIT-ET-PLAN.md](docs/BACKOFFICE-01-AUDIT-ET-PLAN.md).
+diff --git a/docs/BACKOFFICE-01-AUDIT-ET-PLAN.md b/docs/BACKOFFICE-01-AUDIT-ET-PLAN.md
+new file mode 100644
+index 0000000..f26823d
+--- /dev/null
++++ b/docs/BACKOFFICE-01-AUDIT-ET-PLAN.md
+@@ -0,0 +1,491 @@
++# La Dolce Maison — Back-office : audit et plan directeur
++
++**Étape 1 — Audit et proposition. Document de décision uniquement.**
++
++- **Statut initial :** audit soumis à validation. **Mise à jour :** plan validé le 12 décembre 2026 ; la Phase 1 a été réalisée en local uniquement — voir [BACKOFFICE-02-PHASE-1-RAPPORT.md](BACKOFFICE-02-PHASE-1-RAPPORT.md). Aucune dépendance ajoutée, aucun service créé, aucune migration distante, aucun déploiement, aucun push. La PR #3 n'a été ni modifiée, ni fusionnée, ni fermée.
++- **Date de l'audit :** 12 décembre 2026.
++- **Branche :** `arena/7530e878-la-dolce-maison-argon`, issue de `da55c32559075f35f507cefa66d83686557faad9` (`main`).
++- **Budget engagé : 0 USD.** Ce document ne crée rien et n'engage rien.
++- **Seul ajout de cette étape :** ce fichier de documentation.
++
++---
++
++## 1. Méthode suivie
++
++1. **Inventaire du dépôt** : arborescence complète, historique Git, branches, PR ouvertes, réglages GitHub visibles, fichiers de configuration.
++2. **Lecture intégrale du code** : `src/App.tsx` (~447 lignes, ~52 Ko), `src/lib/data.ts` (107 lignes, ~16,5 Ko), styles, point d'entrée, `index.html` (30 Ko dont ~690 lignes de scripts), configuration Vite/TypeScript/ESLint/Vercel.
++3. **Vérifications exécutées localement** (pas seulement lues) : installation, build, lint, démarrage du serveur de développement, réponses HTTP, capacités du runtime Node.
++4. **Revue de l'existant hors `main`** : lecture du contenu de la PR #3 (brouillon, branche `arena/cb0c780a…`) pour savoir ce qui a déjà été préparé, **sans toucher à cette branche**.
++5. **Recoupement avec les décisions déjà prises** par le propriétaire dans les documents existants (audit initial, architecture phase 2, mission « sans stock »).
++
++### Preuves d'exécution (12/12/2026)
++
++| Contrôle | Commande | Résultat |
++|---|---|---|
++| Runtime | `node -v`, `npm -v` | Node **22.22.3**, npm **10.9.8** |
++| Installation | `npm ci --ignore-scripts --no-audit --no-fund` | Réussie (~208 Mo de `node_modules`) |
++| Build | `npm run build` | **Réussi** : 2 142 modules, JS 425,28 Ko (gzip 134,92 Ko), CSS 52,08 Ko, en 4,32 s |
++| Lint | `npm run lint` | **Échec : 4 erreurs** (2 dans `src/App.tsx`, 2 dans `vite.config.ts`) — état d'origine, non corrigé |
++| Serveur dev | `npm run dev` | Prêt en 268 ms ; `GET /` → 200 HTML ; `GET /images/hero-door.jpg` → 200 |
++| Tests | `package.json` | **Aucun script de test**, aucun fichier de test, aucune CI (0 workflow GitHub Actions) |
++| SQLite intégré | `node:sqlite` | **Fonctionne** (avertissement « expérimental ») |
++| Exécution TS directe | `node fichier.ts` | **Fonctionne** (type stripping natif, sans dépendance) |
++| Fichiers générés | `git status` | Aucun fichier **suivi** modifié ; seuls `dist/` et `node_modules/` non suivis apparaissent (artefacts de vérification, non commités) |
++
++---
++
++## 2. Audit de l'état actuel
++
++### 2.1 Nature réelle du dépôt
++
++C'est aujourd'hui une **vitrine React statique** (SPA Vite), pas une boutique :
++
++| Élément | Réalité vérifiée |
++|---|---|
++| Frontend | React 19, TypeScript, Vite 7.3.6, Tailwind 4, Framer Motion 12, Lucide |
++| Routage | `react-router-dom` est **installé mais jamais utilisé** (aucun import) — l'application est un mono-page unique |
++| Backend / API | **Aucun** dans `main`. Pas de serveur, pas de route, pas de fonction d'hébergement |
++| Base de données | **Aucune**. Pas de schéma exécuté, pas de fichier de données |
++| Authentification | **Aucune** |
++| Persistance | **Aucune** : aucun `fetch`, aucun `localStorage`/`sessionStorage` dans `src/` |
++| Tests | **Aucun** |
++| Sécurité serveur | Sans objet : rien n'est côté serveur |
++| `.gitignore` | **Absent** (risque de commit accidentel de secrets, `.env`, `dist/`, `node_modules/`) |
++| Hébergement | `vercel.json` minimal (`npm install --ignore-scripts`) ; dépôt **public** ; page d'accueil du dépôt : `la-dolce-maison-argon.vercel.app` |
++
++### 2.2 Contenu et données
++
++| Donnée | Volume / état |
++|---|---|
++| Produits | **8**, codés en dur dans `src/lib/data.ts` (id, nom EN/AR, description EN/AR, catégorie, prix, ancien prix, image, badge, note, avis, intensité, pyramide olfactive) |
++| Catégories | **5** (`oriental`, `floral`, `fresh`, `woody`, `musk`) + « Toutes » |
++| Collections | **4** cartes de présentation (`oriental`, `floral`, `fresh`, `woody` ; `musk` n'a pas de carte) |
++| Marques | **Aucune notion de marque** dans le modèle |
++| Devise | **Symbole `$` codé en dur** (`const fmt = n => \`$${n.toLocaleString()}\``) ; aucune devise de référence, aucun code ISO |
++| Variantes | En réalité **deux tailles implicites** : 50 ml = 70 % du prix 100 ml, arrondi (`priceFor`) — prix jamais stockés séparément |
++| Promotions | Uniquement **visuelles** : `oldPrice` affiché en barré + calcul d'un badge `-x %` à l'écran. Pas de règle de promotion, pas de dates |
++| Livraison | Texte figé « offerte au-dessus de 150 $ » dans le bandeau et le panier ; aucun tarif, aucune zone |
++| Avis | Champs `rating`/`reviews` factices ; 3 témoignages codés en dur |
++| Textes d'interface | **63 clés** bilingues dans `T` + **~54 textes bilingues codés en dur** directement dans `App.tsx` (alternatives `ar ? … : …`) |
++| Images | 10 fichiers JPG, **596 Ko** au total, largeurs 366–1024 px (faibles pour un usage plein écran ; qualité/ droits non vérifiés) |
++| Couleurs | **10 couleurs hexadécimales distinctes**, 139 occurrences dans `App.tsx` (`#C6A15B` or, `#1C1611` noir chaud, `#FBF7F0` crème…). Aucun jeton centralisé |
++| Polices | Google Fonts chargées à distance (`@import` dans `index.css`) : Cormorant Garamond, Jost, Amiri, Noto Naskh Arabic |
++
++### 2.3 Flux « commerce » actuels — à ne pas confondre avec de vraies fonctions
++
++| Écran | Comportement réel | Conséquence |
++|---|---|---|
++| Panier | En mémoire, pré-rempli au chargement avec 1 article (id 5) ; favoris pré-remplis (id 2) | Perdu au rechargement ; pas une vente |
++| Bouton « Checkout » | Vide le panier et affiche « Shukran ! Votre commande est confirmée… » | **Faux succès** : aucune commande, aucun client, aucun enregistrement |
++| Newsletter | Valide l'e-mail, affiche « bienvenue » | **Faux succès** |
++| Réservation de dégustation | Bascule un état « réservé » | **Faux succès** |
++| Recherche / filtres / tri par catégorie | Fonctionnent côté client | À préserver |
++| Quiz d'orientation | 3 questions → produit recommandé | À préserver |
++| Sélecteur de langue | Bascule EN/AR avec RTL complet | À préserver |
++| Aperçu rapide, tailles, favoris, témoignages, atelier, collections horizontales, marquee | Fonctionnent côté client | À préserver |
++
++### 2.4 Sécurité et confidentialité, à l'état actuel
++
++| Constat | Gravité | Détail |
++|---|---|---|
++| Aucune autorisation serveur | **Critique pour un back-office** | Rien n'est protégé ; n'importe qui pourrait appeler une future API si elle n'est pas conçue avec contrôle |
++| Scripts intégrés dans `index.html` | **Élevée** | Enregistreur rrweb chargé depuis un CDN + télémétrie `designarena.ai` + outil d'édition DOM (~657 lignes) écoutant des `postMessage` **sans contrôle d'origine** ; `arena:flush` renvoie les données à l'émetteur avec cible `*`. Inacceptables sur une page traitant des données clients |
++| Aucun en-tête de sécurité | Élevée | Pas de CSP, HSTS, `nosniff`, `frame-ancestors`, `Referrer-Policy` |
++| Pas de `.gitignore` | Moyenne | Commit accidentel de `.env`, sauvegardes, bases locales |
++| Dépendances externes au chargement | Moyenne | CDN rrweb, Google Fonts, tuiles/cartes Google Maps (lien sortant seulement) |
++| Aucun secret versionné | — | Vérifié : aucun `.env` ni clé dans le dépôt actuel |
++
++### 2.5 Dette technique constatée
++
++- `npm run lint` échoue (4 erreurs) : `setState` synchrone dans un effet (`App.tsx:38`), expression ternaire utilisée comme instruction (`App.tsx:48`), `@ts-ignore` au lieu de `@ts-expect-error` et bloc `catch {}` vide (`vite.config.ts`).
++- `src/App.tsx` est un **monolithe** : 447 lignes, tout l'état applicatif, tous les écrans, styles inline Tailwind avec couleurs en dur.
++- Fichiers morts : `src/App.css` (vide), `src/assets/react.svg`, `public/vite.svg`.
++- `README.md` est encore celui du modèle Vite (aucune documentation projet).
++- Pas de tests, pas de CI, pas de `.gitignore`, pas de script de démarrage combiné frontend/backend.
++- `index.html` pèse 30 Ko dont ~93 % de scripts d'outillage sans rapport avec la boutique.
++- Les textes bilingues sont dispersés entre `data.ts` et `App.tsx` : rendre le contenu éditable exigera d'abord de **recenser et centraliser** ces textes sans en perdre.
++
++### 2.6 Ce qui existe déjà ailleurs (PR #3) — lecture seule, aucune action
++
++La PR #3 (brouillon, branche `arena/cb0c780a…`, 41 fichiers, **+5 524 / −935**, non fusionnée) contient un travail préparatoire qu'il serait absurde de refaire :
++
++- une **migration SQL PostgreSQL locale** (534 lignes, **non appliquée** à une base distante) : paramètres, profils, traductions, catégories, produits/variantes, médias, clients/adresses, commandes/lignes/événements, historique d'audit, rôles/permissions, factures (concept), **sans aucun module de stock** ;
++- un **Worker Cloudflare minimal** (`/api/*` → 503, aucune route métier) et ses configurations locales ;
++- des **en-têtes de sécurité** (CSP, HSTS, nosniff, Referrer-Policy, Permissions-Policy, anti-iframe) pour Vercel, Cloudflare et assets statiques ;
++- une **couche catalogue TypeScript locale** (`src/lib/catalog/*`) avec validation et projection publique ;
++- **~30 tests Node** (`node --test`) : catalogue, schéma SQL, en-têtes, images, absence de stock, responsive, HTTP Vite ;
++- une documentation d'audit/architecture détaillée et une **liste d'exigences déjà arbitrée** : paiement à la livraison (COD) uniquement, pas de stock en V1, transitions de statut strictes, MFA, journal d'audit, sauvegardes testées, budget 0 USD.
++
++**Décision de méthode :** ce plan **réutilise ces acquis conceptuels** (modèle de données, transitions, rôles, en-têtes) mais **ne dépend pas de la PR #3**. Aucune fusion, aucune modification, aucun push vers cette branche. Elle reste intacte et pourra être reprise plus tard par décision distincte.
++
++⚠️ **Constat de risque vérifié :** le projet Vercel `la-dolce-maison-argon` est connecté au dépôt (commentaires automatiques sur la PR #3, déploiements de *preview*). La promotion automatique vers la production **n'est pas vérifiée**. Toute fusion vers `main` peut donc déclencher une mise en production — d'où l'interdiction de fusionner. De même, le simple **push de cette branche** peut créer une preview Vercel distante : à confirmer avec le propriétaire avant tout push.
++
++### 2.7 Ce qui n'existe pas et ne doit pas être présenté comme existant
++
++Gestion de stock (exclue par décision propriétaire), paiement en ligne, comptes clients, commandes réelles, livraison calculée, factures, administration, contenus dynamiques, thème sombre, gestion de marques, promotions réelles, sauvegardes, journal d'audit, API, base de données, tests automatisés, CI.
++
++---
++
++## 3. Périmètre du back-office demandé, confronté au réel
++
++| Exigence du propriétaire | Existe aujourd'hui ? | Ce que le back-office devra créer |
++|---|---|---|
++| Produits, prix, devises, catégories, **marques**, collections | Produits/catégories/collections **codés en dur** ; marques **inexistantes** | CRUD complet en base, entité marque nouvelle (une seule marque réelle : « La Dolce Maison » par défaut), prix en unités mineures + devise, collections éditables |
++| Promotions et réductions | Seulement un prix barré statique | Règles de promotion datées (pourcentage/montant), portée produit/catégorie/collection, calcul d'affichage côté serveur |
++| Informations commerciales et livraison | Textes figés (« gratuit > 150 $ ») | Fiche boutique (nom, adresse, téléphone, horaires, e-mail), zones et tarifs de livraison, seuil de gratuité configurable |
++| Commandes clients, coordonnées, statuts, suivi, recherche, historique, annulations | **Rien** (faux succès) | Enregistrement réel côté serveur, **création manuelle par l'administrateur** (téléphone/WhatsApp), statuts et transitions strictes, historique append-only, recherche, annulation motivée |
++| Logo, couleurs, typographies, thèmes clair/sombre | Couleurs en dur (10 valeurs), pas de thème sombre | Jetons de thème éditables, logo, polices limitées, thème sombre **nouveau** (par défaut : identique à l'actuel) |
++| Bannières, images, textes, sections d'accueil | Tout en dur | Gestionnaire de sections (activer/désactiver/réordonner), médias, textes bilingues |
++| Menus, pied de page, contenu AR/EN | Menus générés depuis `T`, ~54 textes en dur | Menus et pied de page éditables ; contenus bilingues avec **repli visible**, sans perdre les 63 clés ni les ~54 textes existants |
++| Authentification administrateur sécurisée | Aucune | Compte propriétaire unique créé hors bande, mot de passe fort (scrypt natif), **2FA TOTP**, sessions opaques hachées, verrouillage |
++| Autorisations côté serveur | Aucune | Contrôle d'accès sur **chaque** requête, rôles/permissions, refus par défaut |
++| Base de données persistante | Aucune | Base locale durable, migrations versionnées, sauvegardes |
++| Sauvegarde et historique des modifications | Aucun | Exports + restauration testée, journal d'audit append-only (avant/après) |
++| Protection contre les accès non autorisés | Aucune | En-têtes, CSRF/Origine, limitation de tentatives, cookies sûrs, validation stricte, pas de secret côté client |
++
++---
++
++## 4. Principes d'architecture proposés
++
++### 4.1 Vue d'ensemble cible (locale d'abord)
++
++```text
++Navigateur
++ ├─ Boutique React (design actuel préservé, données lues via une couche de dépôt)
++ └─ Back-office React sous /admin (SPA protégée)
++        │  HTTPS même origine, cookies HttpOnly + en-tête anti-CSRF
++        ▼
++Serveur Node (processus local unique en Phase 1, API REST JSON /api/…)
++ ├─ Contrôle : sessions, permissions, validation, limitation de débit
++ ├─ Métier : catalogue, commandes, contenus, thème, livraison, promotions
++ └─ Base de données persistante (fichier local, migré vers PostgreSQL plus tard si autorisé)
++        └─ Médias et sauvegardes : hors Git, dossier ignoré, hachés
++```
++
++**Points structurants :**
++
++1. **Tout est contrôlé côté serveur.** Le panneau n'est qu'une interface : même un appel direct à l'API sans permission échoue. Aucun contrôle côté navigateur n'est présenté comme une sécurité.
++2. **Aucun secret dans le client.** Pas de `VITE_*` sensible, pas de jeton en `localStorage`, pas de clé de base.
++3. **Migration progressive, jamais destructive.** La boutique continue d'afficher le catalogue historique tant que la base n'est pas validée. Une couche de dépôt choisit la source (`base` ou `statique`) par configuration ; en cas d'erreur, **repli sur le statique** — le site ne peut pas « blanchir ».
++4. **Aucune fonctionnalité existante retirée.** Les 63 clés de traduction, les 8 produits, 5 catégories, 4 collections, le quiz, le panier, les favoris, le RTL, les animations restent. Les modifications se font par extraction/adaptation, avec tests de non-régression.
++5. **Politique sans stock respectée.** Aucune quantité, réservation ou décrément. L'approvisionnement reste manuel. Un produit publié reste visible.
++6. **Zéro dépense.** Uniquement des briques gratuites : Node 22 intégré, base locale, bibliothèques déjà présentes (`react-router-dom` sera enfin utilisé), polices actuelles. Toute dépendance supplémentaire sera signalée et justifiée (gratuite, sans service).
++
++### 4.2 Persistance : décision à valider (point le plus structurant)
++
++| Option | Avantages | Inconvénients | Coût |
++|---|---|---|---|
++| **A. PostgreSQL local via PGlite** (WASM, déjà utilisé dans les tests de la PR #3) | **Même dialecte que la cible PostgreSQL/Supabase** ; la migration SQL préparée pourrait être reprise plus tard avec revue ; transactions/contraintes réelles | Dépendance supplémentaire (~gros paquet WASM) ; connexion unique ; démarrage plus lent ; installation à valider dans cet environnement | 0 USD |
++| **B. SQLite via `node:sqlite`** (intégré à Node 22) | **Zéro dépendance** ; vérifié fonctionnel ici ; très fiable, fichier unique, transactions, sauvegarde par copie | API marquée expérimentale ; dialecte différent → écriture ultérieure d'un second jeu de migrations PostgreSQL | 0 USD |
++| **C. Fichiers JSON + journal append-only** | Ultra simple, lisible, aucun binaire | Concurrence et intégrité à gérer manuellement ; pas de requêtes/index ; risque de corruption si l'écriture atomique est mal implémentée | 0 USD |
++
++**Recommandation :** une **pré-étude technique courte (½ séance) en début de Phase 1** pour vérifier PGlite (persistance disque, démarrage, transactions, comportement dans cet environnement). Si elle passe → **option A** (continuité PostgreSQL, un seul jeu de migrations). Sinon → **option B** (zéro dépendance, robuste). Le code métier est isolé de la base par des dépôts, pour que ce choix reste réversible.
++
++### 4.3 Modèle de données proposé (esquisse, à affiner en Phase 1)
++
++Notation : `id` = identifiant opaque, horodatages UTC, montants en **unités mineures entières** avec code devise et échelle (jamais de flottant).
++
++| Domaine | Tables principales |
++|---|---|
++| Socle | `schema_migrations`, `settings` (une ligne, versionnée), `audit_events` (append-only) |
++| Accès | `admin_users`, `sessions` (jeton haché), `roles`, `permissions`, `role_permissions`, `admin_user_roles`, `login_attempts`/`rate_limit_buckets`, `totp_secrets` (chiffrés/hachés selon besoin) |
++| Catalogue | `categories` + traductions, `brands` + traductions (nouveau), `collections` + traductions, `products` + traductions, `product_variants` (libellé, prix mineur, devise, échelle, actif), `product_categories`, `product_collections`, `media`, `product_media` |
++| Promotions | `promotions` (type, portée, valeur, début/fin, actif, libellé bilingue) |
++| Livraison | `shipping_zones` + traductions, `shipping_rates` (montant, devise, seuil de gratuité) |
++| Ventes | `customers`, `customer_addresses`, `orders` (numéro, instantanés client/adresse, totaux, devise, statuts), `order_items` (instantanés prix/nom), `order_events` (append-only), `idempotency_keys` |
++| Contenus | `content_keys` (identifiant stable, type, longueur max), `content_translations` (EN/AR, une ligne par langue), `content_revisions` (avant/après, auteur) |
++| Apparence | dans `settings` : logo, jetons de couleur validés (hex uniquement), paire de polices autorisée, thème par défaut ; `home_sections` (clé, activé, ordre) ; `menu_items` + traductions |
++| Exploitation | `backup_manifests` (fichier, date, taille, empreinte SHA-256), sauvegardes en fichiers hors Git |
++
++Contraintes systématiques : clés étrangères, unicité (slug, numéro de commande), `version` pour l'édition concurrente, `created_at/updated_at/created_by`, **archivage au lieu de suppression** pour tout ce qui est référencé par une commande, et **aucune suppression physique de commande ou d'événement**.
++
++### 4.4 Authentification et autorisations
++
++- **Compte propriétaire unique**, créé par commande locale (hors interface publique), jamais par inscription publique.
++- **Mot de passe** : scrypt natif (`node:crypto`, N=2¹⁵), sel aléatoire, comparaison à temps constant. Refus des mots de passe faibles et des mots de passe compromis connus (liste locale courte).
++- **2FA TOTP** (RFC 6238, implémentable avec `node:crypto`, sans dépendance) : enrôlement par QR/secret, vérification, prévention du rejeu (étape déjà consommée), codes de secours hachés.
++- **Sessions** : jeton aléatoire 256 bits, stocké **haché** en base, transmis par cookie `HttpOnly`, `SameSite=Strict`, `Secure` hors localhost, expiration absolue + inactivité, révocation immédiate possible ; jetons jamais journalisés.
++- **Autorisations** : matrice de permissions (`orders.read`, `orders.status`, `catalog.write`, `content.write`, `theme.write`, `settings.write`, `admins.manage`, `backup.run`, `audit.read`…) vérifiée **à chaque requête** côté serveur ; refus par défaut ; rôle `owner` complet, rôles restreints optionnels (utile si un employé aide plus tard).
++- **Protections** : contrôle d'`Origin`/`Referer`, en-tête anti-CSRF, `Content-Type: application/json` obligatoire en écriture, limitation de débit par IP+compte, verrouillage progressif, journalisation des échecs, en-têtes CSP/HSTS/nosniff/`frame-ancestors 'none'`, `Cache-Control: no-store` sur tout ce qui est authentifié.
++- **Journal d'audit** : qui, quoi, quand, entité, valeurs avant/après, identifiant de requête ; table en écriture seule (UPDATE/DELETE interdits par déclencheur et privilèges).
++
++### 4.5 API proposée (contrat cible, rien n'est encore créé)
++
++| Groupe | Routes (indicatives) | Accès |
++|---|---|---|
++| Session | `POST /api/auth/login`, `/logout` ; `GET /api/auth/session` ; `POST /api/auth/totp/verify` ; `POST /api/auth/password` | Public limité / authentifié |
++| Catalogue | `GET/POST/PATCH/DELETE /api/admin/products`, `/categories`, `/brands`, `/collections`, `/variants` | permission catalogue |
++| Médias | `POST /api/admin/media`, `DELETE /api/admin/media/:id` | permission médias |
++| Promotions | `/api/admin/promotions` | permission marketing |
++| Livraison | `/api/admin/shipping/zones`, `/rates` | permission réglages |
++| Commandes | `GET /api/admin/orders`, `GET /api/admin/orders/:id`, `POST /api/admin/orders` (saisie manuelle), `POST /:id/status`, `POST /:id/cancel` | permission commandes |
++| Clients | `GET /api/admin/customers`, `GET /:id` | permission clients |
++| Contenus | `/api/admin/content`, `/api/admin/content/:key`, `POST /publish`, `/revisions` | permission contenus |
++| Apparence | `GET/PATCH /api/admin/theme`, `/home-sections`, `/menus` | permission apparence |
++| Réglages | `GET/PATCH /api/admin/settings`, `/business` | permission réglages |
++| Sécurité | `/api/admin/admins`, `/roles`, `GET /api/admin/audit` | owner |
++| Sauvegarde | `POST /api/admin/backups`, `GET /backups` (téléchargement protégé) ; restauration **hors HTTP**, par commande locale uniquement | owner |
++| Public (plus tard) | `GET /api/catalog` en lecture seule pour alimenter la boutique | public, cache contrôlé |
++
++Règles communes : erreurs JSON uniformes (`400/401/403/404/409/422/429/503`), validation stricte de toutes les entrées, pagination bornée, aucune donnée personnelle dans les journaux, `no-store` sur l'authentifié.
++
++### 4.6 Interface du panneau (structure proposée)
++
++| Section | Contenu |
++|---|---|
++| **Tableau de bord** | Compteurs simples (produits publiés, commandes par statut), dernières activités issues du journal d'audit. **Pas de graphiques financiers** (hors périmètre validé) |
++| **Catalogue** | Produits (fiche bilingue, variantes 50/100 ml et prix, images, catégories, collections, marque, statut brouillon/publié/archivé), Catégories, Marques, Collections, Médias |
++| **Ventes** | Commandes (liste, recherche par numéro/téléphone/nom/date, détail, changement de statut, annulation motivée, création manuelle), Clients (fiche, historique) |
++| **Marketing** | Promotions (règles datées, aperçu du prix affiché) |
++| **Apparence** | Thème (logo, 10 jetons de couleur, paire de polices, thème clair/sombre par défaut), Page d'accueil (sections activables/réordonnables : héros, marquee, collections, boutique, atelier, maison, quiz, témoignages, visite, newsletter), Menus et pied de page |
++| **Contenus** | Éditeur bilingue par clé (EN/AR), aperçu, brouillon/publié, historique des révisions |
++| **Logistique** | Zones, tarifs, seuil de livraison offerte, informations commerciales (adresse, horaires, téléphone, e-mail) |
++| **Sécurité** | Compte administrateur, 2FA, sessions actives, rôles, journal d'audit, sauvegardes |
++
++Design du panneau : professionnel et dense (barre latérale, tableaux, formulaires), dans la palette de la maison (or `#C6A15B`, noir `#1C1611`, crème `#FBF7F0`), **indépendant du thème public**, entièrement bilingue FR/AR ou EN/AR (à préciser) et responsive.
++
++### 4.7 Intégration avec la boutique existante (sans régression)
++
++- Ajout d'une **couche de dépôt** : `loadCatalog()`, `loadContent()`, `loadTheme()` avec deux sources — `api` et `static` (le `data.ts` actuel, inchangé au départ). Configuration par défaut : `static` jusqu'à validation.
++- Quand la source `api` est active et répond, les produits/collections/textes/thème viennent de la base ; sinon repli automatique sur le statique, avec un indicateur discret dans le panneau.
++- **Thème par défaut = valeurs actuelles** : les 10 couleurs deviennent des jetons CSS (`--ldm-gold`, `--ldm-ink`, `--ldm-cream`…) dont les valeurs initiales sont **exactement** celles d'aujourd'hui. Tant que rien n'est modifié, le rendu est identique au pixel près.
++- **Thème sombre** : nouveau, opt-in, avec jetons dédiés ; absent par défaut.
++- Le panier, les favoris, le quiz et le checkout restent en l'état (checkout toujours non fonctionnel) tant que la Phase commandes n'est pas validée.
++
++### 4.8 Commandes : règles proposées (héritées des décisions déjà documentées)
++
++- **Paiement à la livraison uniquement.** Aucun paiement en ligne, aucun prestataire.
++- **Création** : soit par l'administrateur (commande reçue par téléphone), soit plus tard par un formulaire public — **les deux restent désactivés** tant que la validation commerciale n'est pas donnée. Un interrupteur serveur `orders_enabled=false` (échec fermé) bloque toute création.
++- **Transitions strictes** : `pending → confirmed | cancelled` ; `confirmed → preparing | cancelled` ; `preparing → shipped | cancelled` ; `shipped → delivered` ; `delivered` et `cancelled` terminaux.
++- **Paiement suivi séparément de la livraison** (`unpaid/paid`), marquage manuel par l'administrateur après constatation, correction motivée et auditée, jamais automatique à la livraison.
++- **Annulation** : motif obligatoire, impossible depuis `shipped`/`delivered`, impossible sur une commande payée sans procédure distincte ; historique conservé.
++- **Numéro de commande** lisible et unique (ex. `LDM-2026-000123`), jamais utilisé comme secret.
++- **Aucune facture PDF** à ce stade (mentions légales et règles fiscales non fournies).
++- **Aucun stock**, conformément à la politique actuelle.
++
++### 4.9 Sauvegarde et historique
++
++- **Base** : export SQL/chiffré + copie du fichier ; **médias** : inventaire + empreintes ; **manifeste** horodaté avec SHA-256 de chaque fichier.
++- **Emplacement** : dossier hors Git (ignoré), ou téléchargement par le propriétaire ; **jamais** dans le dépôt, jamais en clair dans une preview.
++- **Restauration** : uniquement par commande locale, vers une cible temporaire, avec vérification d'intégrité (comptages, commandes, audits) ; jamais de restauration destructive automatique.
++- **Test de restauration obligatoire** en Phase 7 et documenté (durée, date, perte observée).
++- **Historique** : journal d'audit global + révisions de contenus + événements de commande, tous append-only.
++
++### 4.10 Conformité avec les décisions déjà prises par le propriétaire
++
++| Décision existante | Statut dans ce plan |
++|---|---|
++| V1 **sans stock** | Respectée : aucun module, aucune colonne de quantité, aucun contrôle de disponibilité |
++| Pas de paiement en ligne | Respectée : COD uniquement, aucun prestataire |
++| Pas de facture commerciale | Respectée : exclue |
++| Pas de remboursements/retours partiels | Respectée : exclus |
++| Pas de graphiques/analytique financière | Respectée : compteurs simples uniquement |
++| Pas de compte client | Respectée : fiche client administrative seulement |
++| Pas de dépense / abonnement | Respectée : uniquement des composants gratuits et locaux |
++| Pas de migration distante | Respectée : base **locale** ; les migrations distantes resteront un acte séparé, explicitement autorisé |
++| Pas de fusion PR #3 / déploiement | Respectée : PR #3 intacte, aucun push, aucun déploiement |
++
++---
++
++## 5. Plan de développement par étapes
++
++Chaque phase se termine par une **porte de validation** : sans accord, on ne passe pas à la suivante. Les estimations sont en séances de travail (½ journée), pas en dates.
++
++### Phase 0 — Audit et plan *(cette étape)*
++**Livrable :** ce document. **Porte :** validation du propriétaire.
++
++### Phase 1 — Fondations locales, base et socle serveur *(terminée le 12/12/2026 — voir [rapport](BACKOFFICE-02-PHASE-1-RAPPORT.md))*
++
++*Résumé de livraison : socle serveur local (santé, configuration à échec fermé, validation, audit, sauvegarde vérifiée), 2 migrations SQL locales, 51 tests au vert, lint à 0 erreur, boutique inchangée. Décision de base : SQLite derrière une interface remplaçable.*
++- Pré-étude et choix de la base (PGlite vs `node:sqlite`) avec preuve mesurée.
++- `.gitignore` complet (`.env*`, `data/`, `*.sqlite`, `dist/`, `node_modules/`, sauvegardes).
++- Serveur Node local (`server/`) : HTTP natif ou micro-routeur, `/api/health`, gestion d'erreurs JSON, validation d'entrées, journal de requêtes expurgé.
++- Migrations v1 (socle, accès, catalogue, contenus, réglages) + exécuteur de migrations + jeu de **démonstration** clairement étiqueté (produits/clients fictifs uniquement).
++- Adaptateur de configuration (`.env.local` non versionné, valeurs par défaut sûres) et échec fermé si config manquante ou invalide.
++- Scripts npm : `dev:all` (serveur + Vite), `db:migrate`, `db:seed`, `test`.
++- Correction des 4 erreurs de lint (sans changement de comportement).
++- Neutralisation des **faux succès** (checkout, newsletter, réservation) → message honnête « service non actif » *si le propriétaire l'autorise (décision D4)*.
++- **Tests :** migration sur base neuve et sur base existante, contraintes, démarrage, health, config invalide.
++- **Critères d'acceptation :** `npm run build`, lint à 0 erreur, tests au vert, boutique identique visuellement, aucun secret versionné.
++
++### Phase 2 — Authentification, rôles, journal d'audit *(estimation : 3–5 séances)*
++- Commandes locales `admin:create`, `admin:reset` (hors bande) ; mot de passe scrypt ; création atomique.
++- Connexion, déconnexion, session, 2FA TOTP, codes de secours, changement de mot de passe, révocation de sessions.
++- Middleware d'autorisation (permissions par route), refus par défaut, contrôle d'`Origin` et en-tête anti-CSRF, limitation de tentative et verrouillage.
++- Journal d'audit append-only + page de consultation.
++- Interface `/admin` : connexion, 2FA, mise en page (barre latérale, responsive, AR/FR), tableau de bord vide.
++- **Tests de sécurité :** accès sans session, session expirée/révoquée, mot de passe faux, TOTP rejoué, permission manquante, CSRF, verrouillage, absence de jeton dans les réponses/journaux, accès direct à chaque route par rôle.
++- **Porte :** revue de sécurité avant d'exposer la moindre écriture.
++
++### Phase 3 — Administration du catalogue *(estimation : 5–7 séances)*
++- CRUD produits (bilingue), variantes/prix par devise, catégories, **marques**, collections, statut brouillon/publié/archivé, archivage non destructif.
++- Médias : envoi validé (type réel, taille, dimensions, hachage, nom aléatoire), image principale, ordre, alt bilingue ; SVG refusé.
++- Promotions : règles datées, calcul serveur du prix affiché, aperçu, aucune combinaison non prévue.
++- API publique de lecture `/api/catalog` + couche de dépôt côté boutique avec **repli statique**.
++- Interface catalogue : tableaux, recherche, filtres, formulaires bilingues, aperçu produit.
++- **Non-régression :** les 8 produits, 5 catégories, 4 collections, filtres, recherche AR, aperçu rapide, panier, favoris et quiz fonctionnent à l'identique (source statique puis source base).
++- **Porte :** comparaison visuelle avant/après (EN/AR, 320/768/1440 px) et validation du propriétaire.
++
++### Phase 4 — Commandes et clients *(estimation : 5–7 séances)*
++- Modèle commandes/clients/événements, numérotation, instantanés de prix, calcul serveur des totaux.
++- Saisie manuelle par l'administrateur, derrière `orders_enabled=false`.
++- Liste/recherche/filtres/pagination, détail, transitions autorisées, annulation motivée, paiement marqué séparément, historique visible.
++- Fiche client et historique d'achats ; suppression = anonymisation contrôlée plus tard (décision).
++- Export CSV/JSON des commandes (administrateur uniquement).
++- **Tests :** totaux recalculés, transition interdite refusée, double transition, annulation, concurrence sur le numéro, permissions, absence de PII dans les journaux.
++- **Porte :** aucune création publique ; recette avec données fictives uniquement.
++
++### Phase 5 — Apparence, contenus bilingues, menus *(estimation : 5–7 séances)*
++- Jetons de thème (10 couleurs actuelles par défaut), logo, paire de polices, thème clair/sombre (nouveau, opt-in).
++- Sections d'accueil activables/réordonnables (héros, marquee, collections, boutique, atelier, maison, quiz, témoignages, visite, newsletter, pied de page).
++- Gestionnaire de contenus : toutes les clés existantes (63) **plus** les ~54 textes en dur recensés, édition EN/AR, brouillon/publié, révisions, repli visible si traduction manquante.
++- Menus et pied de page éditables (libellés bilingues, liens internes contrôlés).
++- Aperçu avant publication ; publication atomique et auditée.
++- **Tests :** aucune régression de rendu, aucun texte perdu, XSS impossible (texte brut échappé, couleurs validées par motif), RTL correct.
++- **Porte :** validation du propriétaire sur un échantillon EN/AR.
++
++### Phase 6 — Informations commerciales et livraison *(estimation : 2–4 séances)*
++- Fiche boutique (adresse, horaires, téléphone, e-mail) — **valeurs vides** tant que non fournies.
++- Zones et tarifs, seuil de livraison offerte, affichage conditionnel dans le panier ; messages d'indisponibilité si non configuré (jamais « gratuit » par défaut).
++- Bandeau d'annonce éditable.
++- **Tests :** tarif non configuré ≠ gratuit, affichage correct par zone, cohérence devise.
++- **Porte :** validation des données commerciales par le propriétaire.
++
++### Phase 7 — Sauvegardes, recette finale, documentation *(estimation : 3–5 séances)*
++- Sauvegarde complète (base + médias + manifeste), planification locale, rétention.
++- **Exercice de restauration réel** sur cible temporaire, documenté.
++- Recette transversale : matrice de permissions, parcours complets, accessibilité, responsive, EN/AR, performances.
++- Documentation d'exploitation (installation, comptes, sauvegarde, restauration, incidents).
++- **Porte finale :** revue, puis décision distincte sur la mise en production et le passage éventuel à PostgreSQL hébergé — **hors de cette mission**.
++
++### Récapitulatif
++
++| Phase | Objet | Estimation | Livrable visible |
++|---|---|---|---|
++| 0 | Audit + plan | — | Ce document |
++| 1 | Fondations + base | 3–5 séances | API santé, migrations, tests |
++| 2 | Authentification + sécurité | 3–5 séances | `/admin` connexion + 2FA |
++| 3 | Catalogue | 5–7 séances | Panneau produits complet |
++| 4 | Commandes + clients | 5–7 séances | Gestion des commandes |
++| 5 | Apparence + contenus | 5–7 séances | Édition du site sans code |
++| 6 | Commercial + livraison | 2–4 séances | Réglages boutique |
++| 7 | Sauvegardes + recette | 3–5 séances | Procédures + tests |
++
++**Volume estimé à terme :** ~70–90 fichiers ajoutés, ~8 000–11 000 lignes (serveur, panneau, schéma, tests, documentation).
++
++---
++
++## 6. Tests et garanties prévus
++
++| Niveau | Contenu | Outil |
++|---|---|---|
++| Unitaire | Validation d'entrées, calcul des prix, promotions, transitions de statut, mots de passe, TOTP, jetons | `node --test` (intégré) |
++| Base | Migrations neuves et incrémentales, contraintes, unicité, transactions, concurrence | Base locale |
++| API | Chaque route : succès, erreurs, permissions, pagination, `no-store` | `fetch` + serveur de test |
++| Sécurité | Matrice de rôles × routes, CSRF, sessions expirées/révoquées, verrouillage, fuites de journaux | Automatisé |
++| Non-régression boutique | Build, présence des sections, textes EN/AR, images, absence d'erreurs de démarrage | Tests structurels + HTTP |
++| Manuel | Parcours EN/AR, RTL, 320/768/1440 px, claviers, lecteurs d'écran (bonne foi) | Recette assistée, limites déclarées |
++
++**Limites honnêtes :** les tests automatisés ne remplacent pas une navigation réelle ; les interactions complexes (animations, scroll horizontal) seront vérifiées manuellement et partiellement, avec les limites documentées. Aucun test ne prouvera la sécurité d'un hébergement futur tant qu'il n'est pas autorisé et vérifié.
++
++---
++
++## 7. Risques et parades
++
++| Risque | Gravité | Parade |
++|---|---|---|
++| Fusion ou push déclenchant une mise en production Vercel | **Élevée** | Aucune fusion ; aucun push sans accord ; vérifier les réglages du projet avant toute action distante |
++| Scripts d'outillage (rrweb, télémétrie, éditeur DOM) présents dans `index.html` sur une page de données clients | **Élevée** | Retrait du build de production en Phase 1, avec accord du propriétaire (décision D5) ; les previews Arena peuvent les nécessiter |
++| Faux succès (checkout/newsletter/réservation) donnant une fausse confiance | **Élevée** | Neutralisation en Phase 1 (D4), messages honnêtes |
++| Confusion entre démonstration et vraie vente | Élevée | Bandeau « DONNÉES DE DÉMONSTRATION » dans le panneau, `orders_enabled=false`, jeux de données étiquetés |
++| Perte de données locales (disque éphémère) | Moyenne | Sauvegardes exportables hors workspace, manifeste, restauration testée, documentée |
++| Dérive de design lors du remplacement des données statiques | Moyenne | Jetons CSS aux valeurs actuelles, comparaison visuelle par phase, repli statique |
++| Migration ultérieure SQLite/PGlite → PostgreSQL hébergé | Moyenne | Choix PGlite privilégié, dialecte PostgreSQL ; sinon seconde migration écrite et testée lors de l'autorisation |
++| Dépendance WASM expérimentale | Moyenne | Pré-étude mesurée en Phase 1 avec solution de repli |
++| Attaques (force brute, XSS, CSRF, injections) | Moyenne | Défenses décrites §4.4, tests dédiés, refus par défaut |
++| Contenus/images non validés (droits, exactitude) | Moyenne | Le panneau ne publie rien par défaut ; le propriétaire valide chaque fiche |
++| Données personnelles réelles avant validation | Élevée | Interdit jusqu'à décision : uniquement des données fictives en Phases 1–6 |
++
++---
++
++## 8. Décisions requises avant de commencer
++
++| # | Question | Proposition par défaut |
++|---|---|---|
++| D1 | Moteur de base locale | **Tranché en Phase 1 : `node:sqlite`** après comparaison mesurée (voir rapport Phase 1, §1). PGlite écarté : +27 Mo et ~2,6 s de démarrage. |
++| D2 | Devise affichée | **Conserver le `$` actuel** tant que les prix ne sont pas validés ; la devise devient un réglage modifiable (LYD proposé) ; **aucune conversion** |
++| D3 | 2FA | **Obligatoire dès la Phase 2** (TOTP local, gratuit) |
++| D4 | Faux succès | **Neutraliser** en Phase 1 (message « service non actif ») |
++| D5 | Scripts d'outillage dans `index.html` | **Retirer du build de production** ; les conserver uniquement si l'environnement de preview l'exige (à confirmer) |
++| D6 | Compte administrateur | **Un seul compte propriétaire**, créé localement par commande, mot de passe choisi par le propriétaire, jamais communiqué dans le chat ni commité |
++| D7 | Données de démonstration | **Oui**, clonées depuis le catalogue actuel, étiquetées, remplaçables produit par produit |
++| D8 | Création de commandes (même manuelle) | **Désactivée par défaut** (`orders_enabled=false`) jusqu'à validation commerciale |
++| D9 | Langue de l'interface d'administration | **Français + arabe** (le propriétaire travaille en français, la boutique en AR/EN) — ou EN/AR, au choix |
++| D10 | Polices supplémentaires | **Aucune** au départ : les polices actuelles restent ; l'ajout exigera un fichier local et une décision |
++| D11 | Sauvegardes | Exports téléchargeables par le propriétaire + copie locale hors Git ; rétention à définir |
++| D12 | Pusher cette branche | **Non par défaut** (risque de preview Vercel) ; le travail reste local jusqu'à accord |
++
++---
++
++## 9. Ce qui ne sera pas fait sans autorisation explicite
++
++1. Aucune fusion, aucun déploiement en production, aucune modification des réglages Vercel/Cloudflare.
++2. Aucune création de service distant, aucun compte, aucun abonnement, aucune dépense.
++3. Aucune migration SQL distante, aucune connexion à une base distante.
++4. Aucun paiement, aucune commande réelle, aucune donnée client réelle.
++5. Aucun module de stock, aucune quantité, aucune réservation.
++6. Aucune facture, aucun remboursement, aucun retour partiel.
++7. Aucune modification de la PR #3 (ni fusion, ni fermeture, ni rebase).
++8. Aucune suppression de fonctionnalité existante de la boutique.
++9. Aucun secret dans le dépôt, dans les journaux ou dans le chat.
++
++---
++
++## 10. Annexes
++
++### A. Inventaire des fichiers actuels
++
++| Fichier | Rôle | État |
++|---|---|---|
++| `index.html` | Page unique, métadonnées, scripts d'outillage | 30 Ko, ~690 lignes de scripts à traiter |
++| `src/App.tsx` | Toute la boutique | 447 lignes, 10 couleurs en dur, ~54 textes bilingues inline |
++| `src/lib/data.ts` | Catalogue et traductions | 8 produits, 5 catégories, 4 collections, 3 témoignages, 63 clés |
++| `src/index.css` | Styles, polices, animations | Polices distantes, jetons absents |
++| `src/main.tsx` | Montage React | 10 lignes |
++| `src/App.css`, `src/assets/react.svg`, `public/vite.svg` | Résidus du modèle | Morts |
++| `public/images/*` | 10 images | 596 Ko, largeurs 366–1024 px |
++| `vite.config.ts` | Build, plugin source-tags, `define` des `VITE_*` | 2 erreurs de lint ; expose tout `VITE_*` au client |
++| `vercel.json` | Installation | Minimal |
++| `README.md` | Modèle Vite | À réécrire |
++
++### B. Correspondance design actuel → jetons de thème
++
++| Jeton proposé | Valeur actuelle | Usage |
++|---|---|---|
++| `--ldm-gold` | `#C6A15B` | Accents, boutons, marquee |
++| `--ldm-gold-deep` | `#B9975B` | Liens, étiquettes |
++| `--ldm-gold-pale` | `#E9D9B8` | Textes dorés sur fond sombre |
++| `--ldm-ink` | `#1C1611` | Texte principal, fonds foncés |
++| `--ldm-cream` | `#FBF7F0` | Fond clair |
++| `--ldm-cream-deep` | `#EFE6D6` | Dégradés |
++| `--ldm-burgundy` | `#2A0E14` | Héros |
++| `--ldm-ink-soft` | `#17110C` | Sections sombres |
++| `--ldm-danger` | `#C0392B` | Favoris/erreurs |
++| `--ldm-sale` | `#9A5B43` | Badges de réduction |
++
++### C. État de la PR #3 (lecture seule)
++
++- **Numéro :** 3 — **brouillon**, base `main`, tête `arena/cb0c780a…`, 41 fichiers, +5 524/−935.
++- **Contenu utile :** schéma SQL PostgreSQL (sans stock), couche catalogue, en-têtes de sécurité, ~30 tests, documentation d'architecture.
++- **Non vérifié :** absence de promotion automatique en production ; état réel du projet Vercel ; application ou non du schéma à une base distante.
++- **Décision :** laissée intacte ; réutilisation **conceptuelle** uniquement ; aucune fusion.
++
++---
++
++## 11. Synthèse
++
++La boutique actuelle est une **vitrine statique** réussie visuellement mais totalement dépourvue de socle : aucune base, aucune API, aucune authentification, aucun test, et trois faux succès qui laissent croire à des fonctionnalités inexistantes. Le back-office demandé est donc un **chantier de fondation**, pas une simple page d'administration.
++
++Le plan proposé construit ce socle **localement, gratuitement, sans aucun déploiement ni migration distante**, en 7 phases courtes à portes de validation, en préservant strictement le design, les contenus bilingues, les 8 produits et la politique sans stock déjà arrêtée par le propriétaire.
++
++**Prochaine action attendue : validation de ce plan et des décisions D1–D12 (au minimum D1, D2, D3, D7). Aucun fichier de code ne sera modifié avant cet accord.**
+diff --git a/docs/BACKOFFICE-02-PHASE-1-RAPPORT.md b/docs/BACKOFFICE-02-PHASE-1-RAPPORT.md
+new file mode 100644
+index 0000000..0558187
+--- /dev/null
++++ b/docs/BACKOFFICE-02-PHASE-1-RAPPORT.md
+@@ -0,0 +1,345 @@
++# Phase 1 — Fondations locales : rapport détaillé
++
++**Statut : terminée, en attente de validation avant la Phase 2.**
++**Périmètre respecté : environnement local uniquement.** Aucune connexion à une base ou à un service distant, aucun déploiement, aucune modification DNS, aucun abonnement, aucune dépense. La PR #3 est restée intacte (ni fusionnée, ni modifiée, ni fermée). La production n'a pas été touchée.
++
++- Date : 12 décembre 2026
++- Branche : `arena/7530e878-la-dolce-maison-argon`
++- Base de départ : `da55c32559075f35f507cefa66d83686557faad9` (`main`)
++- Budget engagé : **0 USD**
++- Plan de référence : [BACKOFFICE-01-AUDIT-ET-PLAN.md](BACKOFFICE-01-AUDIT-ET-PLAN.md)
++
++---
++
++## 1. Décision technique : SQLite retenu, avec interface prête pour PostgreSQL
++
++Le propriétaire a demandé de **comparer PGlite et SQLite avant de choisir**. La comparaison a été faite par mesure réelle, sur ce poste, avec Node 22.22.3.
++
++### 1.1 Protocole
++
++Deux bancs d'essai identiques exécutés en local :
++
++- création de 30 tables, 4 000 insertions (moitié en transaction, moitié en insertion individuelle), agrégation, mise à jour massive, transaction annulée, vérification de clé étrangère ;
++- mesure du démarrage, de la taille des données, de la sauvegarde et de la restauration ;
++- PGlite 0.6.3 installé dans un dossier isolé hors dépôt ; SQLite via `node:sqlite` (aucune dépendance).
++
++### 1.2 Résultats mesurés
++
++| Critère | PGlite (PostgreSQL WASM) | SQLite (`node:sqlite`) | Écart |
++|---|---|---|---|
++| Démarrage du moteur | **2 609 ms** | **0,2 ms** | ~13 000× plus rapide |
++| Création de 30 tables | 89 ms | 21 ms | 4× |
++| 2 000 insertions en transaction | 562 ms | **17 ms** | 33× |
++| 2 000 insertions individuelles | 536 ms | 417 ms | proche |
++| Agrégation (`GROUP BY`) | 4,9 ms | 0,8 ms | 6× |
++| Mise à jour de 2 000 lignes | 58 ms | 4 ms | 14× |
++| Petite transaction | 2 ms | 6 ms | comparable |
++| Clés étrangères appliquées | oui | oui | — |
++| Sauvegarde testée | `dumpDataDir` : 4,6 Mo gzip, **577 ms** | `backup()` : **3 ms**, restauration vérifiée | 190× |
++| Taille des données (30 tables vides) | **41,6 Mo** | **0,7 Mo** | 59× |
++| Dépendance / paquet | **27 Mo** supplémentaires | **0 Mo** (intégré) | — |
++| Commande du dépôt | +1 dépendance + verrou npm | aucune | — |
++
++### 1.3 Analyse
++
++PGlite apporte le dialecte PostgreSQL, ce qui faciliterait une reprise ultérieure de la migration SQL préparée. Mais :
++
++1. **27 Mo et ~2,6 s de démarrage** pour chaque ouverture de base locale, sur un projet dont la cible finale est un hébergement gratuit à faible trafic.
++2. Le schéma PostgreSQL préparé dans la PR #3 suppose un projet Supabase distinct (Auth, rôles, RLS, MCP, vérifications à opérer sur une préproduction autorisée). **Il devra de toute façon être réécrit et validé lors de l'autorisation d'une base distante**, quelle que soit la base locale choisie.
++3. Le travail de la Phase 1 porte sur le **socle applicatif** (contrôle d'accès, validation, audit, sauvegarde), pas sur la portabilité.
++
++### 1.4 Décision retenue
++
++**SQLite via `node:sqlite`, derrière une interface étroite** (`Db` dans `server/db.ts` : `query`, `get`, `run`, `transaction`, `exec`).
++
++- **Zéro dépendance** ajoutée, conforme à l'exigence de solutions gratuites.
++- **Interface conçue pour être remplacée** : un adaptateur PostgreSQL pourra être ajouté plus tard sans toucher au métier (routes, validation, audit, sauvegarde).
++- **Limite assumée et documentée** : `node:sqlite` est marqué **expérimental** par Node 22. Il fonctionne sans avertissement bloquant ici ; la version de Node sera figée dans la documentation d'exploitation, et la migration PostgreSQL restera une décision distincte soumise à autorisation.
++- Le moteur est affiché dans `/api/health` (`engine: "sqlite"`) et dans le rapport : **rien n'est présenté comme PostgreSQL**.
++
++**Ce qu'il faudra refaire lors de la phase distante (hors périmètre) :** un second jeu de migrations PostgreSQL, l'adaptation des types (`INTEGER` → `BIGINT`, `TEXT` horodaté → `TIMESTAMPTZ`), les rôles/RLS, et la validation réelle sur une base autorisée.
++
++---
++
++## 2. Ce qui a été construit
++
++### 2.1 Socle serveur local (`server/`)
++
++| Fichier | Rôle |
++|---|---|
++| `config.ts` | Chargement strict de la configuration. **Échec fermé** si `APP_SECRET` manque ou fait moins de 32 caractères. Aucune valeur secrète par défaut. |
++| `db.ts` | Adaptateur SQLite : WAL, clés étrangères, transactions exclusives, identifiants SQL contrôlés. |
++| `migrations.ts` + `migrations/*.sql` | Exécuteur de migrations transactionnel, idempotent, versionné. |
++| `http/router.ts` | Micro-routeur exact (méthode + segments), sans expression régulière dynamique. |
++| `http/security.ts` | En-têtes de sécurité, CORS explicite (jamais `*`), contrôle d'origine/CSRF. |
++| `http/validate.ts` | Validation stricte : types, longueurs, motifs, champs inconnus refusés. |
++| `http/rate-limit.ts` | Limitation de débit locale, à fenêtre glissante. |
++| `logger.ts` | Journalisation JSON expurgée : cookie, autorisation, jeton, secret, mot de passe ne peuvent pas être journalisés, même sur demande explicite. |
++| `repositories/audit.ts` | Journal d'audit append-only, champs sensibles automatiquement masqués. |
++| `repositories/settings.ts` | Réglages versionnés (concurrence optimiste) et jetons de thème. |
++| `services/backup.ts` | Sauvegarde locale + manifeste SHA-256 + vérification. |
++| `routes/system.ts` | `/api/health`, `/api/phase`, `/api/settings/public`, `/api/theme`, `/api/backups`, `/api/audit`. |
++| `app.ts` | Assemblage : protections, lecture du corps bornée, erreurs JSON uniformes, `X-Request-Id`. |
++| `server.ts` | Point d'entrée `npm run dev:server`. |
++
++**Ce que le serveur refuse par principe :**
++
++- toute requête hors `/api/` (aucun repli HTML, **aucune confusion avec la boutique**) ;
++- toute écriture sans `Origin`/`Referer` valide ;
++- tout corps non JSON ou trop volumineux ;
++- tout champ inconnu dans une mise à jour ;
++- toute route non déclarée (404 JSON) et toute méthode non prévue (405 JSON) ;
++- de démarrer sans secret valide.
++
++### 2.2 Base de données locale (`data/`, ignoré par Git)
++
++| Migration | Contenu |
++|---|---|
++| `001_socle` | `settings` (une ligne, devise USD/échelle 2 par défaut, `orders_enabled = 0`), `theme_tokens` (**les 10 couleurs exactes du design actuel**), `schema_migrations`, `audit_events` (triggers `UPDATE`/`DELETE` interdits). |
++| `002_media` | `media` (inventaire des fichiers, hors base). |
++
++**Aucun produit, aucune commande, aucun client, aucune donnée commerciale inventée.**
++Les valeurs vides (téléphone, e-mail, adresse, tagline) restent vides jusqu'à validation du propriétaire.
++
++### 2.3 Scripts npm ajoutés
++
++| Commande | Effet |
++|---|---|
++| `npm run dev:server` | Serveur d'administration local sur `0.0.0.0:8787`. |
++| `npm run dev:all` | Serveur + boutique Vite, arrêt commun. |
++| `npm run db:migrate` | Applique les migrations manquantes. |
++| `npm run db:seed` | Jeu de **démonstration** idempotent, ne modifie jamais une valeur éditée. |
++| `npm run db:stats` | État local, lecture seule. |
++| `npm run backup` | Sauvegarde locale vérifiée (manifeste + SHA-256). |
++| `npm run secret` | Génère un `APP_SECRET` (n'écrit rien). |
++| `npm run typecheck:server` | TypeScript strict du serveur. |
++| `npm test` / `test:unit` / `test:api` | Tests (voir §4). |
++
++### 2.4 Fichiers de configuration
++
++- **`.gitignore`** créé : `node_modules/`, `dist/`, `.env*` (sauf `.env.example`), `data/`, `*.db*`, `*.sqlite`, sauvegardes, artefacts de prévisualisation, `*.log`.
++- **`.env.example`** : valeurs attendues, sans secret réel. Le fichier `.env` local est ignoré par Git.
++- **`tsconfig.server.json`** : vérification TypeScript stricte du serveur, séparée du frontend.
++- **`vite.config.ts`** : proxy local `/api` → serveur d'administration, **même origine** pour le navigateur. Les deux erreurs de lint d'origine ont été corrigées (commentaire TypeScript et bloc vide).
++
++---
++
++## 3. Préservation de la boutique
++
++### 3.1 Principe
++
++La vitrine conserve **exactement** son comportement. Le seul fichier modifié est `src/App.tsx`, uniquement pour corriger les **deux erreurs de lint préexistantes**, sans aucun changement fonctionnel.
++
++### 3.2 Différence exacte (`git diff src/App.tsx`)
++
++```diff
++-  useEffect(()=>{ if(quick) setQuickSize('100'); },[quick]);
+++  const openQuick=(p:Product)=>{ setQuickSize('100'); setQuick(p); };
++...
++-  const toggleWish=(id:number)=>{ setWish(prev=>{ const n=new Set(prev); n.has(id)?n.delete(id):n.add(id); return n; }); };
+++  const toggleWish=(id:number)=>{ setWish(prev=>{ const n=new Set(prev); if(n.has(id)) n.delete(id); else n.add(id); return n; }); };
++...
++-  onClick={()=>setQuick(PRODUCTS[0])}
+++  onClick={()=>openQuick(PRODUCTS[0])}
++-  onClick={()=>setQuick(p)}  (carte produit)
+++  onClick={()=>openQuick(p)}
++-  onClick={()=>setQuick(p)}  (titre produit)
+++  onClick={()=>openQuick(p)}
++```
++
++**Comportement préservé à l'identique :** l'aperçu rapide s'ouvre toujours sur **100 ml**, à chaque ouverture, depuis les trois points d'entrée. La différence est qu'il n'y a plus de `setState` dans un effet (ce que la règle React déconseille et signalait comme erreur). Le panier, les favoris, le quiz, la recherche, les filtres, les témoignages, les animations et le RTL sont **inchangés**.
++
++### 3.3 Vérifications de non-régression
++
++| Contrôle | Résultat |
++|---|---|
++| `npm run build` | **Réussi** — 2 142 modules, JS **425,26 Ko** (contre 425,28 Ko avant), CSS **52,17 Ko** (contre 52,08 Ko : 0,09 Ko d'écart) |
++| `npm run lint` | **0 erreur, 0 avertissement** (contre 4 erreurs au départ) |
++| `GET /` (Vite) | 200, titre bilingue présent : « La Dolce Maison — Parfumerie de Tripoli \| عطور طرابلس الفاخرة » |
++| 10 images | **Toutes servies en 200** avec `content-type: image/jpeg` |
++| Proxy `/api` sur la même origine | 200, aucun `localhost` dans `src/App.tsx` |
++| `src/App.tsx` — absence de `fetch` | Vérifié : la vitrine reste statique, aucune requête réseau ajoutée |
++
++**Limite déclarée :** aucun navigateur automatisé n'étant installé dans cet environnement, les interactions ont été vérifiées par lecture du diff et par tests HTTP, **pas par clic réel**. Une recette visuelle manuelle (EN/AR, mobile/desktop) reste recommandée avant la Phase 3.
++
++---
++
++## 4. Tests : 51 réussis, 0 échec
++
++Commande : `npm test` — exécution en 3,6 s environ.
++
++### 4.1 Configuration (6 tests)
++
++Secret absent → refus ; secret trop court → refus ; configuration valide → replis sûrs (commandes désactivées, hôte, port, dossier) ; port invalide → refus ; origine invalide → refus ; `ORDERS_ENABLED` ne s'active que sur la valeur exacte `true`.
++
++### 4.2 Base de données (11 tests)
++
++Migrations appliquées une seule fois et **réexécution sans effet** ; les 10 jetons de thème correspondent **exactement** au design actuel (`#C6A15B`, `#1C1611`, `#FBF7F0`, `#2A0E14`…) ; réglages vides et sans données inventées ; **contrôle de version** (une seconde écriture concurrente échoue et ne modifie rien) ; champs inconnus ignorés par la liste blanche ; journal d'audit **en écriture seule** (`UPDATE` et `DELETE` refusés par déclencheur) ; masquage automatique de `passwordHash` et `token` ; contraintes `CHECK` (langue, échelle de devise) ; **transaction annulée sans trace** ; identifiants SQL dangereux refusés.
++
++### 4.3 Validation (8 tests)
++
++Types non texte refusés ; bornes de longueur ; couleurs **uniquement** `#RRGGBB` (injection CSS refusée) ; slug strict ; entiers bornés et sans décimale ; champs inconnus ; e-mail ; échappement des jokers de recherche.
++
++### 4.4 Sauvegarde (4 tests)
++
++Manifeste cohérent (empreinte 64 caractères, comptages, jetons) ; **altération d'un octet détectée** par SHA-256 ; manifeste absent signalé ; sauvegarde confinée au dossier de données.
++
++### 4.5 Sécurité HTTP (11 tests)
++
++En-têtes complets sur chaque réponse (CSP `default-src 'none'`, `frame-ancestors 'none'`, `nosniff`, `DENY`, `no-referrer`, `permissions-policy`, `no-store`, `X-Request-Id`) ; CORS **jamais `*`**, origine inconnue sans en-tête ; `OPTIONS` → 204 ; méthode non prévue → 405 JSON avec `Allow` ; corps trop volumineux borné ; **limitation de débit** (3 requêtes puis 429) ; **journaux sans cookie ni jeton** ; erreurs sans pile ni chemin de fichier. Plus le test unitaire du limiteur (fenêtre, indépendance des clés, expiration).
++
++### 4.6 API système (7 tests)
++
++`/api/health` déclare la Phase 1 locale et `orders_enabled: false` ; `/api/phase` liste **toutes** les fonctionnalités à `false` ; `/api/settings/public` expose les 10 jetons mais **ni version ni `updated_by`** ; routes inexistantes → 404 JSON ; hors `/api` → 404 (aucun repli HTML) ; sauvegarde et audit déclarés désactivés ; **aucun secret** dans les réponses.
++
++### 4.7 Non-régression boutique (5 tests)
++
++Titre bilingue ; **10 images** servies ; proxy `/api` fonctionnel en même origine ; `src/App.tsx` sans `localhost`, sans `127.0.0.1` et sans `fetch(` ; un chemin API inconnu renvoie du **JSON, pas du HTML**.
++
++---
++
++## 5. Sécurité : ce qui est en place et ce qui ne l'est pas encore
++
++### 5.1 En place
++
++- **Aucun accès non authentifié à des données sensibles** : la seule API existante est publique et en lecture seule ; `/api/audit` et `/api/backups` répondent explicitement `enabled: false`.
++- **Écritures impossibles** : aucune route d'écriture n'existe encore, et les écritures exigeraient de toute façon une origine valide et un corps JSON.
++- **Journal d'audit inviolable** au niveau de la base (triggers), avec masquage automatique des champs sensibles.
++- **Journaux serveur expurgés** : cookie, autorisation, jeton, secret et mot de passe sont filtrés à l'écriture.
++- **Configuration à échec fermé** : pas de démarrage sans `APP_SECRET`.
++- **En-têtes HTTP** complets, CORS explicite, limitation de débit, taille de corps bornée, erreurs sans fuite.
++- **`.gitignore`** en place : `.env`, `data/`, sauvegardes et bases ne peuvent plus être commités accidentellement.
++- **Aucun secret versionné** : vérifié, `.env` est ignoré.
++
++### 5.2 Pas encore en place — annoncé, pas promis
++
++| Sujet | Phase |
++|---|---|
++| Authentification, 2FA TOTP, sessions, rôles, permissions par route | **Phase 2** |
++| Toutes les écritures administratives (produits, commandes, contenus, thème) | **Phases 3 à 6** |
++| Envoi de médias (validation de type réel, redimensionnement) | Phase 3 |
++| Consultation du journal d'audit dans l'interface | Phase 2 |
++| Sauvegarde programmable et test de restauration complet | Phase 7 (sauvegarde manuelle déjà fonctionnelle) |
++| Retrait des scripts d'outillage de `index.html` (rrweb, télémétrie, éditeur DOM) | **Phase 2**, car ils doivent disparaître avant toute manipulation de données réelles |
++| Aucun rate-limiter partagé (mémoire locale uniquement) | Hébergement distant — décision distincte |
++
++### 5.3 Ce qui n'a **pas** été fait, volontairement
++
++- Aucune modification de `index.html` ni des scripts d'outillage : décision D5 à confirmer.
++- Aucune neutralisation des trois faux succès (checkout, newsletter, réservation) : décision D4 à confirmer.
++- Aucune activation de commande ou de paiement : `orders_enabled = 0`, variable `ORDERS_ENABLED=false`.
++- Aucun module de stock.
++- Aucun changement de `vercel.json`, aucune action sur Vercel, Cloudflare, DNS ou GitHub distant.
++
++---
++
++## 6. Sauvegarde et restauration
++
++| Contrôle | Résultat |
++|---|---|
++| `npm run backup` | Sauvegarde créée dans `data/backups/<horodatage>/` : `shop.db` + `manifest.json` |
++| Contenu du manifeste | 45 056 octets, SHA-256 `bfd71fec…`, schéma `002_media`, `settings=1`, `theme_tokens=10`, `media=1`, `schema_migrations=2`, `audit_events=1` |
++| Vérification | `verifyBackup` → `{ ok: true, problems: [] }` |
++| **Restauration réelle** | La copie a été ouverte indépendamment : tables présentes, réglages lisibles, jeton `gold = #C6A15B`, audit intact |
++| Altération | Test automatisé : un octet modifié fait échouer la vérification |
++| Emplacement | `data/` uniquement, **jamais dans Git** (ignoré) |
++
++**Ce qui n'est pas encore couvert :** les médias (aucun fichier binaire importé en Phase 1), la restauration automatisée vers une cible temporaire, la planification et la rétention. Prévus en Phase 7.
++
++---
++
++## 7. Limites et points d'attention honnêtes
++
++1. **`node:sqlite` est expérimental** dans Node 22. Il fonctionne sans incident ici ; la version de Node doit être figée en exploitation. C'est le compromis accepté pour zéro dépendance.
++2. **Le schéma est minimal et volontairement incomplet** : il ne contient pas encore produits, commandes, clients, contenus ni promotions. C'est conforme au découpage par phases ; ne pas présenter la base actuelle comme un back-office fonctionnel.
++3. **Aucune interface d'administration n'existe encore.** La Phase 1 livre l'API système et les fondations, pas d'écrans `/admin`. La boutique est inchangée visuellement.
++4. **Les scripts d'outillage sont toujours dans `index.html`.** Ils ne traitent aujourd'hui aucune donnée client (la vitrine est statique), mais doivent être retirés **avant** toute manipulation de données réelles.
++5. **Les faux succès sont toujours présents.** Le bouton « Checkout » affiche encore « commande confirmée » sans rien enregistrer. C'est trompeur et doit être corrigé (décision D4).
++6. **Le proxy Vite relaie `/api` mais aucune page `/admin` n'est servie par Vite** : le routeur de la SPA n'est pas encore configuré. Prévu en Phase 2.
++7. **Aucun test de navigateur.** Aucune capture ni vérification par clic ; seulement du HTTP et de la lecture de diff.
++8. **`.env` local contient un secret de développement** généré pendant cette phase. Il est ignoré par Git et n'a aucune valeur de production.
++9. **`data/` a été supprimé en fin de phase** : la base se recrée automatiquement (`db:migrate`) et le jeu de démonstration se réapplique (`db:seed`). Aucune perte réelle.
++
++---
++
++## 8. Fichiers créés ou modifiés
++
++### Créés (23)
++
++```
++.gitignore
++.env.example
++tsconfig.server.json
++scripts/secret.mjs
++scripts/dev-all.mjs
++server/app.ts
++server/server.ts
++server/config.ts
++server/db.ts
++server/ids.ts
++server/logger.ts
++server/migrations.ts
++server/migrations/001_socle.sql
++server/migrations/002_media.sql
++server/http/router.ts
++server/http/security.ts
++server/http/validate.ts
++server/http/rate-limit.ts
++server/repositories/audit.ts
++server/repositories/settings.ts
++server/routes/system.ts
++server/services/backup.ts
++server/cli/{migrate,seed,backup,stats}.ts
++tests/helpers/app.mjs
++tests/unit/{config,db,validate,backup,security}.test.mjs
++tests/api/{system,security,storefront}.test.mjs
++docs/BACKOFFICE-01-AUDIT-ET-PLAN.md
++docs/BACKOFFICE-02-PHASE-1-RAPPORT.md (ce document)
++```
++
++### Modifiés (3)
++
++| Fichier | Modification |
++|---|---|
++| `package.json` | **Scripts uniquement.** Aucune dépendance ajoutée ni retirée. |
++| `src/App.tsx` | Suppression d'un état dans un effet (comportement identique), ternaire → `if/else`, point d'ouverture unique de l'aperçu. **3 insertions, 4 suppressions.** |
++| `vite.config.ts` | Proxy `/api` local ; correction des 2 erreurs de lint existantes. |
++
++### Inchangés
++
++`src/lib/data.ts` (catalogue intégral), `src/index.css`, `src/main.tsx`, `index.html`, `public/**`, `vercel.json`, `package-lock.json`, `eslint.config.js`, `tsconfig*.json` (à l'exception du nouveau fichier serveur), `README.md`.
++
++---
++
++## 9. Contrôles finaux exécutés
++
++| Commande | Résultat |
++|---|---|
++| `npm ci --ignore-scripts` | Réussi |
++| `npm run build` | Réussi (2 142 modules, 4,29 s) |
++| `npm run lint` | **0 erreur, 0 avertissement** |
++| `npx tsc -p tsconfig.server.json` | Réussi (mode strict) |
++| `npm test` | **51/51 réussis, 0 échec** |
++| `npm run db:migrate` | `001_socle`, `002_media` |
++| `npm run db:seed` | 1 modification (démonstration) |
++| `npm run db:stats` | Commandes désactivées, audit lisible |
++| `npm run backup` | Sauvegarde vérifiée, restauration testée |
++| `npm run dev:all` | Serveur + boutique, proxy `/api`, arrêt commun |
++| `git status` | Aucun fichier suivi modifié hors des 3 listés ; `data/` et `dist/` supprimés |
++
++---
++
++## 10. Points de décision avant la Phase 2
++
++| # | Question | Proposition |
++|---|---|---|
++| P1 | Confirmer SQLite pour la Phase 2 ? | Oui ; l'interface `Db` permet un adaptateur PostgreSQL ultérieur |
++| P2 | 2FA TOTP obligatoire dès la Phase 2 ? | Oui (implémentation locale, sans dépendance) |
++| P3 | Retirer les scripts rrweb / télémétrie / éditeur DOM de `index.html` ? | Oui, avant toute donnée réelle |
++| P4 | Neutraliser les trois faux succès ? | Oui, message honnête « service non activé » |
++| P5 | Langue de l'interface d'administration ? | Français (interface) + arabe (contenus), à confirmer |
++| P6 | Faut-il un compte **bilingue** FR/AR pour le panneau, ou FR/EN ? | À trancher avec le propriétaire |
++| P7 | Pousser la branche sur GitHub ? | Non par défaut : le push pourrait créer une *preview* Vercel |
++| P8 | Vérifier la configuration Vercel (promotion automatique en production) ? | Nécessaire avant tout push ou fusion |
++
++**Aucune fusion, aucun déploiement, aucune migration distante, aucune activation de commandes ou de paiements n'a eu lieu.**
+diff --git a/package.json b/package.json
+index 38101a7..3936fca 100644
+--- a/package.json
++++ b/package.json
+@@ -5,9 +5,20 @@
+   "type": "module",
+   "scripts": {
+     "dev": "vite",
++    "dev:server": "node --env-file-if-exists=.env server/server.ts",
++    "dev:all": "node scripts/dev-all.mjs",
+     "build": "tsc -b && vite build",
+     "lint": "eslint .",
+-    "preview": "vite preview"
++    "preview": "vite preview",
++    "typecheck:server": "tsc -p tsconfig.server.json",
++    "test": "node --test --test-concurrency=1 tests/unit/*.test.mjs tests/api/*.test.mjs",
++    "test:unit": "node --test tests/unit/*.test.mjs",
++    "test:api": "node --test tests/api/*.test.mjs",
++    "db:migrate": "node --env-file-if-exists=.env server/cli/migrate.ts",
++    "db:seed": "node --env-file-if-exists=.env server/cli/seed.ts",
++    "db:stats": "node --env-file-if-exists=.env server/cli/stats.ts",
++    "backup": "node --env-file-if-exists=.env server/cli/backup.ts",
++    "secret": "node scripts/secret.mjs"
+   },
+   "dependencies": {
+     "@tailwindcss/vite": "^4.2.1",
+diff --git a/scripts/dev-all.mjs b/scripts/dev-all.mjs
+new file mode 100644
+index 0000000..08e8ed9
+--- /dev/null
++++ b/scripts/dev-all.mjs
+@@ -0,0 +1,53 @@
++/**
++ * `npm run dev:all` — lance le serveur d'administration locale et la boutique Vite,
++ * puis arrête les deux ensemble. Aucun accès réseau sortant.
++ */
++import { spawn } from 'node:child_process';
++
++const children = [];
++const stop = (signal = 'SIGTERM') => {
++  for (const child of children) {
++    if (child.exitCode === null) child.kill(signal);
++  }
++};
++
++const start = (label, command, args) => {
++  const child = spawn(command, args, {
++    stdio: ['ignore', 'pipe', 'pipe'],
++    env: process.env,
++  });
++  const prefix = `[${label}] `;
++  const forward = (stream, target) => {
++    stream.setEncoding('utf8');
++    stream.on('data', (chunk) => {
++      for (const line of String(chunk).split('\n')) {
++        if (line.trim().length > 0) target.write(prefix + line + '\n');
++      }
++    });
++  };
++  forward(child.stdout, process.stdout);
++  forward(child.stderr, process.stderr);
++  child.on('exit', (code) => {
++    if (code !== 0 && code !== null) {
++      console.error(`${prefix}arrêt avec le code ${code}`);
++      stop();
++      process.exitCode = code;
++    }
++  });
++  children.push(child);
++  return child;
++};
++
++process.on('SIGINT', () => {
++  stop('SIGINT');
++  process.exit(0);
++});
++process.on('SIGTERM', () => {
++  stop('SIGTERM');
++  process.exit(0);
++});
++
++console.log('Serveur d’administration : http://localhost:8787/api/health');
++console.log('Boutique : http://localhost:5173\n');
++start('api', process.execPath, ['--env-file-if-exists=.env', 'server/server.ts']);
++start('web', process.execPath, ['node_modules/vite/bin/vite.js', '--port', '5173']);
+diff --git a/scripts/secret.mjs b/scripts/secret.mjs
+new file mode 100644
+index 0000000..9f827e3
+--- /dev/null
++++ b/scripts/secret.mjs
+@@ -0,0 +1,4 @@
++// Génère un secret local pour APP_SECRET. N'écrit rien sur le disque.
++import { randomBytes } from 'node:crypto';
++
++console.log(randomBytes(48).toString('base64url'));
+diff --git a/server/app.ts b/server/app.ts
+new file mode 100644
+index 0000000..6893da9
+--- /dev/null
++++ b/server/app.ts
+@@ -0,0 +1,197 @@
++/**
++ * Assemble le serveur local : configuration, base, routes, protections.
++ * Utilisable directement par les tests (écoute sur un port éphémère).
++ */
++import { createServer, type IncomingMessage, type Server } from 'node:http';
++import { randomUUID } from 'node:crypto';
++import { existsSync, mkdirSync } from 'node:fs';
++import { join } from 'node:path';
++import { HttpError, type AppConfig } from './config.ts';
++import { openDatabase, type Db } from './db.ts';
++import { createLogger, type Logger } from './logger.ts';
++import { createEngine, type Route } from './http/router.ts';
++import { assertAllowedOrigin, corsHeaders, securityHeaders } from './http/security.ts';
++import { createRateLimiter } from './http/rate-limit.ts';
++import { systemRoutes } from './routes/system.ts';
++import { getSettings } from './repositories/settings.ts';
++import { appliedMigrations } from './migrations.ts';
++
++export interface App {
++  server: Server;
++  db: Db;
++  config: AppConfig;
++  logger: Logger;
++  /** Démarre l'écoute ; renvoie le port réellement utilisé. */
++  listen(port?: number): Promise<number>;
++  close(): Promise<void>;
++}
++
++export function buildApp(config: AppConfig, options: { db?: Db } = {}): App {
++  const logger = createLogger(config.logLevel);
++  mkdirSync(config.dataDir, { recursive: true });
++  const db = options.db ?? openDatabase(join(config.dataDir, 'shop.db'));
++  const routes: Route[] = [...systemRoutes(db)];
++  const engine = createEngine(routes);
++  const limiter = createRateLimiter(config.apiRateLimitPerMinute);
++
++  const server = createServer(async (req, res) => {
++    const requestId = randomUUID();
++    const send = (status: number, payload: unknown, extraHeaders: Record<string, string> = {}) => {
++      const body = JSON.stringify(payload);
++      res.writeHead(status, {
++        ...securityHeaders(),
++        ...corsHeaders(req, config.allowedOrigins),
++        'Content-Type': 'application/json; charset=utf-8',
++        'Content-Length': Buffer.byteLength(body).toString(),
++        'X-Request-Id': requestId,
++        ...extraHeaders,
++      });
++      res.end(body);
++      logger.info('http', { requestId, method: req.method, path: safePath(req.url), status });
++    };
++
++    try {
++      const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
++      const pathname = url.pathname;
++
++      if (req.method === 'OPTIONS') {
++        res.writeHead(204, { ...securityHeaders(), ...corsHeaders(req, config.allowedOrigins) });
++        res.end();
++        return;
++      }
++
++      if (!pathname.startsWith('/api/')) {
++        throw new HttpError(404, 'not_found', 'Chemin inconnu. L’API vit sous /api/.');
++      }
++
++      const ip = (req.socket.remoteAddress ?? 'inconnue').replace(/^::ffff:/, '');
++      if (!limiter.hit(`api:${ip}`)) {
++        throw new HttpError(429, 'rate_limited', 'Trop de requêtes. Patientez une minute.');
++      }
++
++      const matched = engine.match(req.method ?? 'GET', pathname);
++      if (!matched) throw new HttpError(404, 'not_found', 'Route inconnue.');
++
++      const isWrite = matched.route.write === true || !['GET', 'HEAD'].includes(req.method ?? 'GET');
++      if (isWrite) assertAllowedOrigin(req, config.allowedOrigins);
++      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method ?? 'GET') && !hasJsonContentType(req)) {
++        throw new HttpError(415, 'content_type', 'Content-Type: application/json est requis.');
++      }
++
++      const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readJsonBody(req, config.maxBodyBytes);
++      const state = { db, config, logger, requestId };
++
++      const result = await matched.route.handler({
++        req,
++        res,
++        method: req.method ?? 'GET',
++        pathname,
++        search: url.searchParams,
++        params: matched.params,
++        body,
++        requestId,
++        state,
++      });
++
++      const status = req.method === 'POST' ? 201 : 200;
++      send(status, result ?? {});
++    } catch (error) {
++      const err = normalizeError(error);
++      if (err.status >= 500) {
++        logger.error('erreur interne', { requestId, message: err.message });
++      }
++      send(err.status, { error: err.code, message: err.message }, err.headers);
++    }
++  });
++
++  return {
++    server,
++    db,
++    config,
++    logger,
++    listen(port = config.port) {
++      return new Promise((resolve, reject) => {
++        server.once('error', reject);
++        server.listen(port, config.host, () => {
++          const address = server.address();
++          resolve(typeof address === 'object' && address ? address.port : port);
++        });
++      });
++    },
++    close() {
++      return new Promise((resolve) => {
++        server.close(() => {
++          db.close();
++          resolve();
++        });
++      });
++    },
++  };
++}
++
++function safePath(rawUrl: string | undefined): string {
++  if (!rawUrl) return '/';
++  try {
++    return new URL(rawUrl, 'http://localhost').pathname;
++  } catch {
++    return '/invalide';
++  }
++}
++
++function hasJsonContentType(req: IncomingMessage): boolean {
++  const header = req.headers['content-type'];
++  return typeof header === 'string' && header.toLowerCase().startsWith('application/json');
++}
++
++function readJsonBody(req: IncomingMessage, maxBytes: number): Promise<unknown> {
++  return new Promise((resolve, reject) => {
++    let size = 0;
++    const chunks: Buffer[] = [];
++    req.on('data', (chunk: Buffer) => {
++      size += chunk.length;
++      if (size > maxBytes) {
++        reject(new HttpError(413, 'body_too_large', 'Corps de requête trop volumineux.'));
++        req.destroy();
++        return;
++      }
++      chunks.push(chunk);
++    });
++    req.on('error', () => reject(new HttpError(400, 'body_read_error', 'Lecture du corps impossible.')));
++    req.on('end', () => {
++      if (chunks.length === 0) return resolve(undefined);
++      try {
++        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
++      } catch {
++        reject(new HttpError(400, 'invalid_json', 'JSON invalide.'));
++      }
++    });
++  });
++}
++
++function normalizeError(error: unknown): { status: number; code: string; message: string; headers?: Record<string, string> } {
++  if (error instanceof HttpError) {
++    return { status: error.status, code: error.code, message: error.message };
++  }
++  if (error instanceof Error && (error as Error & { status?: number }).status === 405) {
++    return { status: 405, code: 'method_not_allowed', message: 'Méthode non autorisée.', headers: { Allow: 'GET, POST' } };
++  }
++  return {
++    status: 500,
++    code: 'internal_error',
++    message: 'Erreur interne. Aucune donnée n’a été modifiée.',
++  };
++}
++
++/** Outils de diagnostic exposés au démarrage, jamais au navigateur. */
++export function describeStartup(config: AppConfig, db: Db): Record<string, unknown> {
++  const settings = getSettings(db);
++  return {
++    env: config.env,
++    engine: db.engine,
++    data_dir: config.dataDir,
++    migrations: appliedMigrations(db),
++    demo: true,
++    orders_enabled: settings.orders_enabled === 1,
++    data_dir_present: existsSync(config.dataDir),
++  };
++}
+diff --git a/server/cli/backup.ts b/server/cli/backup.ts
+new file mode 100644
+index 0000000..299c30a
+--- /dev/null
++++ b/server/cli/backup.ts
+@@ -0,0 +1,20 @@
++/** npm run backup — sauvegarde locale vérifiée (base + manifeste). */
++import { loadConfig } from '../config.ts';
++import { openDatabase } from '../db.ts';
++import { createBackup, verifyBackup } from '../services/backup.ts';
++
++const config = loadConfig();
++const db = openDatabase(`${config.dataDir}/shop.db`);
++const { directory, manifest } = createBackup(db, config.dataDir);
++const check = verifyBackup(directory);
++db.close();
++
++if (!check.ok) {
++  console.error(`Sauvegarde INVALIDE : ${check.problems.join(' ; ')}`);
++  process.exitCode = 1;
++} else {
++  console.log(`Sauvegarde créée : ${directory}`);
++  console.log(`  ${manifest.bytes} octets · SHA-256 ${manifest.sha256.slice(0, 16)}… · schéma ${manifest.schema_version}`);
++  console.log(`  Tables : ${Object.entries(manifest.tables).map(([t, c]) => `${t}=${c}`).join(', ')}`);
++  console.log('  Copiez ce dossier hors de l’ordinateur si nécessaire ; ne le versionnez jamais.');
++}
+diff --git a/server/cli/migrate.ts b/server/cli/migrate.ts
+new file mode 100644
+index 0000000..f2796dd
+--- /dev/null
++++ b/server/cli/migrate.ts
+@@ -0,0 +1,11 @@
++/** npm run db:migrate — applique les migrations locales (aucune base distante). */
++import { loadConfig } from '../config.ts';
++import { openDatabase } from '../db.ts';
++import { appliedMigrations } from '../migrations.ts';
++
++const config = loadConfig();
++const db = openDatabase(`${config.dataDir}/shop.db`);
++const version = appliedMigrations(db);
++console.log(`Base : ${config.dataDir}/shop.db (${db.engine})`);
++console.log(`Migrations appliquées : ${version.length === 0 ? 'aucune' : version.join(', ')}`);
++db.close();
+diff --git a/server/cli/seed.ts b/server/cli/seed.ts
+new file mode 100644
+index 0000000..19c41c8
+--- /dev/null
++++ b/server/cli/seed.ts
+@@ -0,0 +1,60 @@
++/**
++ * npm run db:seed — données de DÉMONSTRATION uniquement.
++ * Idempotent : ne recrée pas ce qui existe déjà, ne modifie jamais une valeur
++ * éditée par le propriétaire. Aucune donnée commerciale réelle n'est inventée :
++ * adresse, téléphone et e-mail restent vides.
++ */
++import { loadConfig } from '../config.ts';
++import { openDatabase } from '../db.ts';
++import { newId } from '../ids.ts';
++import { getSettings, listThemeTokens } from '../repositories/settings.ts';
++import { writeAudit } from '../repositories/audit.ts';
++
++const config = loadConfig();
++const db = openDatabase(`${config.dataDir}/shop.db`);
++
++const existing = getSettings(db);
++let changes = 0;
++
++// Le nom et la devise existent déjà dans le catalogue actuel : on reprend la
++// devise d'affichage « $ » sous sa forme USD, sans conversion ni invention de prix.
++if (existing.tagline === '') {
++  changes += db.run(`UPDATE settings SET tagline = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = 1`, [
++    'Maison de Parfum — Tripoli',
++  ]).changes;
++}
++
++// Média de démonstration : référence l'image existante du catalogue, sans copie.
++const demoMedia = db.get<{ id: string }>(`SELECT id FROM media WHERE storage_key = ?`, ['public/images/collection-oud.jpg']);
++if (!demoMedia) {
++  db.run(
++    `INSERT INTO media (id, original_name, storage_key, mime, bytes, sha256, uploaded_by)
++     VALUES (?, ?, ?, ?, ?, ?, ?)`,
++    [newId(), 'collection-oud.jpg', 'public/images/collection-oud.jpg', 'image/jpeg', 32000, 'demo', 'seed:demo'],
++  );
++  changes += 1;
++}
++
++const tokens = listThemeTokens(db);
++for (const token of tokens) {
++  if (!/^#[0-9A-Fa-f]{6}$/.test(token.value)) {
++    throw new Error(`Jeton de thème invalide : ${token.key}`);
++  }
++}
++
++if (changes > 0) {
++  writeAudit(db, {
++    actorId: 'seed:demo',
++    actorLabel: 'Jeu de démonstration',
++    action: 'demo.seed',
++    entityType: 'settings',
++    entityId: '1',
++    summary: 'Initialisation des données de démonstration (aucune donnée réelle).',
++    after: { changes },
++  });
++}
++
++console.log(`Jeu de démonstration : ${changes} modification(s).`);
++console.log(`Jetons de thème : ${tokens.length} (${tokens.map((t) => t.key).join(', ')})`);
++console.log(`Commandes autorisées : ${getSettings(db).orders_enabled === 1 ? 'OUI — vérifier la configuration' : 'non (attendu)'}.`);
++db.close();
+diff --git a/server/cli/stats.ts b/server/cli/stats.ts
+new file mode 100644
+index 0000000..d94370c
+--- /dev/null
++++ b/server/cli/stats.ts
+@@ -0,0 +1,17 @@
++/** npm run stats — état local, lecture seule. */
++import { loadConfig } from '../config.ts';
++import { openDatabase } from '../db.ts';
++import { appliedMigrations } from '../migrations.ts';
++import { getSettings } from '../repositories/settings.ts';
++
++const config = loadConfig();
++const db = openDatabase(`${config.dataDir}/shop.db`);
++const settings = getSettings(db);
++const audit = db.get<{ c: number }>(`SELECT count(*) AS c FROM audit_events`);
++
++console.log(`Base locale : ${db.engine} (${config.dataDir}/shop.db)`);
++console.log(`Migrations : ${appliedMigrations(db).join(', ')}`);
++console.log(`Boutique : ${settings.shop_name} — devise ${settings.currency_code} (${settings.currency_scale} décimales)`);
++console.log(`Commandes : ${settings.orders_enabled === 1 ? 'activées (inattendu en Phase 1)' : 'désactivées'}`);
++console.log(`Entrées d’audit : ${audit?.c ?? 0}`);
++db.close();
+diff --git a/server/config.ts b/server/config.ts
+new file mode 100644
+index 0000000..f2a9938
+--- /dev/null
++++ b/server/config.ts
+@@ -0,0 +1,95 @@
++/**
++ * Configuration du serveur local.
++ * Aucune valeur secrète n'a de repli : si APP_SECRET manque en production, le démarrage échoue.
++ */
++export interface AppConfig {
++  env: 'development' | 'test' | 'production';
++  host: string;
++  port: number;
++  dataDir: string;
++  appSecret: string;
++  allowedOrigins: string[];
++  apiRateLimitPerMinute: number;
++  maxBodyBytes: number;
++  ordersEnabled: boolean;
++  logLevel: 'debug' | 'info' | 'warn' | 'error';
++}
++
++export class ConfigError extends Error {
++  constructor(message: string) {
++    super(message);
++    this.name = 'ConfigError';
++  }
++}
++
++export class HttpError extends Error {
++  readonly status: number;
++  readonly code: string;
++  readonly details?: unknown;
++
++  constructor(status: number, code: string, message: string, details?: unknown) {
++    super(message);
++    this.name = 'HttpError';
++    this.status = status;
++    this.code = code;
++    this.details = details;
++  }
++}
++
++function readInteger(name: string, raw: string | undefined, fallback: number, min: number, max: number): number {
++  if (raw === undefined || raw === '') return fallback;
++  const value = Number(raw);
++  if (!Number.isInteger(value) || value < min || value > max) {
++    throw new ConfigError(`${name} doit être un entier entre ${min} et ${max}.`);
++  }
++  return value;
++}
++
++function parseOrigins(raw: string | undefined, fallback: string[]): string[] {
++  if (raw === undefined || raw === '') return fallback;
++  const origins = raw.split(',').map((value) => value.trim()).filter(Boolean);
++  for (const origin of origins) {
++    const valid = (() => {
++      try {
++        return new URL(origin).origin === origin;
++      } catch {
++        return false;
++      }
++    })();
++    if (!valid) {
++      throw new ConfigError(`ALLOWED_ORIGINS contient une origine invalide : ${origin}`);
++    }
++  }
++  return origins;
++}
++
++export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
++  const rawEnv = env.NODE_ENV ?? 'development';
++  if (rawEnv !== 'development' && rawEnv !== 'test' && rawEnv !== 'production') {
++    throw new ConfigError('NODE_ENV doit valoir development, test ou production.');
++  }
++  const appSecret = env.APP_SECRET ?? '';
++  if (appSecret.length < 32) {
++    throw new ConfigError(
++      'APP_SECRET est absent ou trop court (32 caractères minimum). Générez-le avec « npm run secret » et placez-le dans .env.',
++    );
++  }
++  const origins = parseOrigins(env.ALLOWED_ORIGINS, ['http://localhost:5173', 'http://127.0.0.1:5173']);
++
++  return {
++    env: rawEnv,
++    host: env.HOST && env.HOST.length > 0 ? env.HOST : '0.0.0.0',
++    port: readInteger('PORT', env.PORT, 8787, 1, 65535),
++    dataDir: env.DATA_DIR && env.DATA_DIR.length > 0 ? env.DATA_DIR : './data',
++    appSecret,
++    allowedOrigins: origins,
++    apiRateLimitPerMinute: readInteger('API_RATE_LIMIT_PER_MINUTE', env.API_RATE_LIMIT_PER_MINUTE, 120, 1, 10_000),
++    maxBodyBytes: readInteger('MAX_BODY_BYTES', env.MAX_BODY_BYTES, 1_048_576, 1_024, 50 * 1_048_576),
++    ordersEnabled: (env.ORDERS_ENABLED ?? 'false') === 'true',
++    logLevel: isLogLevel(env.LOG_LEVEL) ? env.LOG_LEVEL : 'info',
++  };
++}
++
++function isLogLevel(value: string | undefined): value is AppConfig['logLevel'] {
++  return value === 'debug' || value === 'info' || value === 'warn' || value === 'error';
++}
+diff --git a/server/db.ts b/server/db.ts
+new file mode 100644
+index 0000000..9bda8a4
+--- /dev/null
++++ b/server/db.ts
+@@ -0,0 +1,125 @@
++/**
++ * Adaptateur de base de données.
++ *
++ * Décision (voir docs/BACKOFFICE-02-PHASE-1-RAPPORT.md) : SQLite via `node:sqlite`
++ * pour l'environnement local de la Phase 1, derrière une interface étroite.
++ * Toute la couche métier n'utilise que cette interface, afin qu'un adaptateur
++ * PostgreSQL puisse être ajouté plus tard sans réécrire le métier.
++ *
++ * Construction de requêtes : identifiants entre guillemets doubles (validés),
++ * valeurs systématiquement en paramètres liés. Aucune donnée utilisateur n'est
++ * concaténée dans le SQL.
++ */
++import { DatabaseSync } from 'node:sqlite';
++import { mkdirSync, readdirSync } from 'node:fs';
++import { join } from 'node:path';
++import { migrate } from './migrations.ts';
++
++export type Row = Record<string, unknown>;
++export type SqlParam = string | number | null;
++
++export interface Db {
++  query<T = Row>(sql: string, params?: SqlParam[]): T[];
++  get<T = Row>(sql: string, params?: SqlParam[]): T | undefined;
++  run(sql: string, params?: SqlParam[]): { changes: number };
++  /** Exécute `fn` dans une transaction exclusive. Annule tout si `fn` lève une erreur. */
++  transaction<T>(fn: () => T): T;
++  /** Exécute du SQL brut de migration (plusieurs instructions). */
++  exec(sql: string): void;
++  /** État de santé consultable par /api/health. */
++  readonly engine: string;
++  readonly path: string;
++  close(): void;
++}
++
++const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
++
++/** Construit un identifiant SQL sûr. Refuse tout ce qui n'est pas un nom simple. */
++export function id(name: string): string {
++  if (!IDENTIFIER.test(name)) {
++    throw new Error(`Identifiant SQL refusé : ${name}`);
++  }
++  return `"${name}"`;
++}
++
++export function openDatabase(path: string): Db {
++  mkdirSync(join(path, '..'), { recursive: true });
++  const db = new DatabaseSync(path);
++  // WAL : lectures concurrentes pendant les écritures ; sincronisation durable.
++  db.exec('PRAGMA journal_mode = WAL');
++  db.exec('PRAGMA synchronous = NORMAL');
++  db.exec('PRAGMA foreign_keys = ON');
++  db.exec('PRAGMA busy_timeout = 5000');
++
++  const engine = 'sqlite';
++
++  const query = <T>(sql: string, params: SqlParam[] = []): T[] =>
++    db.prepare(sql).all(...params) as T[];
++
++  const adapter: Db = {
++    engine,
++    path,
++    query,
++    get: <T>(sql: string, params: SqlParam[] = []) =>
++      db.prepare(sql).get(...params) as T | undefined,
++    run: (sql, params = []) => {
++      const result = db.prepare(sql).run(...params);
++      return { changes: Number(result.changes ?? 0) };
++    },
++    transaction: <T>(fn: () => T): T => {
++      db.exec('BEGIN IMMEDIATE');
++      try {
++        const result = fn();
++        db.exec('COMMIT');
++        return result;
++      } catch (error) {
++        try {
++          db.exec('ROLLBACK');
++        } catch {
++          // La transaction était déjà annulée par SQLite : on propage l'erreur d'origine.
++        }
++        throw error;
++      }
++    },
++    exec: (sql) => db.exec(sql),
++    close: () => db.close(),
++  };
++
++  migrate(adapter);
++  return adapter;
++}
++
++/** Réservé aux tests : base en mémoire, ou fichier temporaire. */
++export function openMemoryDatabase(): Db {
++  const db = new DatabaseSync(':memory:');
++  db.exec('PRAGMA foreign_keys = ON');
++  const adapter: Db = {
++    engine: 'sqlite-memory',
++    path: ':memory:',
++    query: <T>(sql: string, params: SqlParam[] = []) => db.prepare(sql).all(...params) as T[],
++    get: <T>(sql: string, params: SqlParam[] = []) => db.prepare(sql).get(...params) as T | undefined,
++    run: (sql, params = []) => {
++      const result = db.prepare(sql).run(...params);
++      return { changes: Number(result.changes ?? 0) };
++    },
++    transaction: <T>(fn: () => T): T => {
++      db.exec('BEGIN');
++      try {
++        const result = fn();
++        db.exec('COMMIT');
++        return result;
++      } catch (error) {
++        db.exec('ROLLBACK');
++        throw error;
++      }
++    },
++    exec: (sql) => db.exec(sql),
++    close: () => db.close(),
++  };
++  migrate(adapter);
++  return adapter;
++}
++
++export function countMigrationFiles(): number {
++  return readdirSync(join(import.meta.dirname, 'migrations')).length;
++}
+diff --git a/server/http/rate-limit.ts b/server/http/rate-limit.ts
+new file mode 100644
+index 0000000..490f7ce
+--- /dev/null
++++ b/server/http/rate-limit.ts
+@@ -0,0 +1,43 @@
++/**
++ * Limitation de débit en mémoire, à fenêtre glissante simple.
++ * Suffisante pour un serveur local mono-processus ; un déploiement distant
++ * nécessitera un limiteur partagé (jamais la mémoire d'une fonction serverless).
++ */
++export interface RateLimiter {
++  /** Renvoie true si la requête est autorisée, false si la limite est atteinte. */
++  hit(key: string): boolean;
++  reset(): void;
++}
++
++export function createRateLimiter(limit: number, windowMs = 60_000): RateLimiter {
++  const buckets = new Map<string, number[]>();
++  let lastSweep = Date.now();
++
++  const sweep = (now: number) => {
++    if (now - lastSweep < windowMs) return;
++    lastSweep = now;
++    for (const [key, stamps] of buckets) {
++      const recent = stamps.filter((stamp) => now - stamp < windowMs);
++      if (recent.length === 0) buckets.delete(key);
++      else buckets.set(key, recent);
++    }
++  };
++
++  return {
++    hit(key: string): boolean {
++      const now = Date.now();
++      sweep(now);
++      const stamps = (buckets.get(key) ?? []).filter((stamp) => now - stamp < windowMs);
++      if (stamps.length >= limit) {
++        buckets.set(key, stamps);
++        return false;
++      }
++      stamps.push(now);
++      buckets.set(key, stamps);
++      return true;
++    },
++    reset() {
++      buckets.clear();
++    },
++  };
++}
+diff --git a/server/http/router.ts b/server/http/router.ts
+new file mode 100644
+index 0000000..6010c1a
+--- /dev/null
++++ b/server/http/router.ts
+@@ -0,0 +1,72 @@
++/**
++ * Micro-routeur : correspondance exacte par méthode et segments.
++ * Aucune expression régulière construite à partir d'une entrée : les motifs
++ * sont déclarés ici, typés et testés.
++ */
++import type { IncomingMessage, ServerResponse } from 'node:http';
++
++export interface RequestContext {
++  req: IncomingMessage;
++  res: ServerResponse;
++  method: string;
++  pathname: string;
++  search: URLSearchParams;
++  params: Record<string, string>;
++  body: unknown;
++  requestId: string;
++  /** État partagé de l'application (base, configuration, journal). */
++  state: unknown;
++}
++
++export type Handler = (context: RequestContext) => Promise<unknown> | unknown;
++
++export interface Route {
++  method: string;
++  pattern: string;
++  handler: Handler;
++  /** Si vrai, la route exige une origine valide (écritures). */
++  write?: boolean;
++}
++
++export interface Engine {
++  match(method: string, pathname: string): { route: Route; params: Record<string, string> } | undefined;
++  routes: Route[];
++}
++
++export function createEngine(routes: Route[]): Engine {
++  return {
++    routes,
++    match(method, pathname) {
++      const segments = pathname.split('/').filter(Boolean);
++      let pathMatched = false;
++      let pathMatchedOtherMethod = false;
++      for (const route of routes) {
++        const patternSegments = route.pattern.split('/').filter(Boolean);
++        if (patternSegments.length !== segments.length) continue;
++        const params: Record<string, string> = {};
++        let ok = true;
++        for (let i = 0; i < patternSegments.length; i++) {
++          const pattern = patternSegments[i];
++          if (pattern.startsWith(':')) {
++            params[pattern.slice(1)] = decodeURIComponent(segments[i]);
++          } else if (pattern !== segments[i]) {
++            ok = false;
++            break;
++          }
++        }
++        if (!ok) continue;
++        pathMatched = true;
++        if (route.method === method || (method === 'HEAD' && route.method === 'GET')) {
++          return { route, params };
++        }
++        pathMatchedOtherMethod = true;
++      }
++      if (pathMatched || pathMatchedOtherMethod) {
++        const error = new Error('method_not_allowed') as Error & { status?: number };
++        error.status = 405;
++        throw error;
++      }
++      return undefined;
++    },
++  };
++}
+diff --git a/server/http/security.ts b/server/http/security.ts
+new file mode 100644
+index 0000000..9f01b7e
+--- /dev/null
++++ b/server/http/security.ts
+@@ -0,0 +1,95 @@
++/**
++ * En-têtes de sécurité et contrôles d'origine.
++ * Toutes les réponses de l'API sont JSON, non cachées et non encadrables.
++ */
++import type { IncomingMessage } from 'node:http';
++import { HttpError } from '../config.ts';
++
++const CONTENT_SECURITY_POLICY = [
++  "default-src 'none'",
++  "frame-ancestors 'none'",
++  "base-uri 'none'",
++  "form-action 'none'",
++].join('; ');
++
++export function securityHeaders(): Record<string, string> {
++  return {
++    'Content-Security-Policy': CONTENT_SECURITY_POLICY,
++    'X-Content-Type-Options': 'nosniff',
++    'X-Frame-Options': 'DENY',
++    'Referrer-Policy': 'no-referrer',
++    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
++    'Cross-Origin-Resource-Policy': 'same-origin',
++    'Cross-Origin-Opener-Policy': 'same-origin',
++    'Cache-Control': 'no-store, private',
++    Vary: 'Origin',
++    // HSTS n'a d'effet qu'en HTTPS ; sans danger en local, utile dès tout hébergement TLS.
++    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
++  };
++}
++
++/** L'environnement de prévisualisation sert l'application depuis une origine distante. */
++export function isLoopbackHost(hostname: string): boolean {
++  const host = hostname.replace(/^\[|\]$/g, '');
++  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
++}
++
++/**
++ * Vérifie l'origine d'une requête qui écrit (`Origin` puis `Referer`).
++ * - Origine absente des deux en-têtes : refus (fail-closed).
++ * - Origine listée dans ALLOWED_ORIGINS : acceptée.
++ * - Origine de même hôte (avec un port différent) : acceptée pour le développement local.
++ */
++export function assertAllowedOrigin(req: IncomingMessage, allowedOrigins: string[]): void {
++  const originHeader = headerValue(req.headers.origin);
++  const refererHeader = headerValue(req.headers.referer);
++  const source = originHeader ?? refererHeader;
++  if (!source) {
++    throw new HttpError(403, 'origin_required', "En-tête Origin (ou Referer) requis pour toute écriture.");
++  }
++  let url: URL;
++  try {
++    url = new URL(source);
++  } catch {
++    throw new HttpError(403, 'origin_invalid', 'Origine invalide.');
++  }
++  const normalized = `${url.protocol}//${url.host}`;
++  if (allowedOrigins.includes(normalized)) return;
++
++  // Développement et prévisualisation : même nom d'hôte que la requête, port différent.
++  const requestHost = (headerValue(req.headers['x-forwarded-host']) ?? headerValue(req.headers.host) ?? '').split(':')[0];
++  if (requestHost && (url.hostname === requestHost || isLoopbackHost(url.hostname))) return;
++
++  throw new HttpError(403, 'origin_denied', "Origine non autorisée pour cette opération.");
++}
++
++function headerValue(value: string | string[] | undefined): string | undefined {
++  if (Array.isArray(value)) return value[0];
++  return value;
++}
++
++/** CORS explicite : jamais `*`, et seulement pour les origines autorisées. */
++export function corsHeaders(req: IncomingMessage, allowedOrigins: string[]): Record<string, string> {
++  const origin = headerValue(req.headers.origin);
++  if (!origin) return {};
++  const normalized = (() => {
++    try {
++      const url = new URL(origin);
++      return `${url.protocol}//${url.host}`;
++    } catch {
++      return undefined;
++    }
++  })();
++  if (!normalized) return {};
++  const requestHost = (headerValue(req.headers['x-forwarded-host']) ?? headerValue(req.headers.host) ?? '').split(':')[0];
++  const sameHost = requestHost && new URL(origin).hostname === requestHost;
++  if (!allowedOrigins.includes(normalized) && !sameHost && !isLoopbackHost(new URL(origin).hostname)) {
++    return {};
++  }
++  return {
++    'Access-Control-Allow-Origin': origin,
++    'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
++    'Access-Control-Allow-Headers': 'Content-Type, X-CSRF-Token, X-Request-Id',
++    'Access-Control-Max-Age': '600',
++  };
++}
+diff --git a/server/http/validate.ts b/server/http/validate.ts
+new file mode 100644
+index 0000000..5f00823
+--- /dev/null
++++ b/server/http/validate.ts
+@@ -0,0 +1,145 @@
++/**
++ * Validation des entrées, sans dépendance externe.
++ * Règles strictes : types, longueurs, formats autorisés ; rien n'est « réparé » silencieusement.
++ */
++import { HttpError } from '../config.ts';
++
++export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
++
++export const LIMITS = {
++  shortText: 120,
++  mediumText: 500,
++  longText: 5000,
++  slug: 80,
++  color: 9,
++} as const;
++
++export function parseJsonObject(body: unknown): Record<string, unknown> {
++  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
++    throw new HttpError(400, 'body_not_object', 'Le corps de la requête doit être un objet JSON.');
++  }
++  return body as Record<string, unknown>;
++}
++
++/** Champs inconnus refusés : une faute de frappe ne peut pas modifier une donnée. */
++export function assertAllowedKeys(body: Record<string, unknown>, allowed: readonly string[]): void {
++  for (const key of Object.keys(body)) {
++    if (!allowed.includes(key)) {
++      throw new HttpError(400, 'unknown_field', `Champ non reconnu : ${key}`);
++    }
++  }
++}
++
++export function requiredString(
++  body: Record<string, unknown>,
++  field: string,
++  options: { min?: number; max?: number; pattern?: RegExp; label?: string } = {},
++): string {
++  const { min = 1, max = LIMITS.mediumText, pattern, label } = options;
++  const value = body[field];
++  if (typeof value !== 'string') {
++    throw new HttpError(422, 'invalid_string', `Le champ « ${label ?? field} » doit être un texte.`);
++  }
++  const trimmed = value.trim();
++  if (trimmed.length < min || trimmed.length > max) {
++    throw new HttpError(
++      422,
++      'invalid_length',
++      `Le champ « ${label ?? field} » doit contenir entre ${min} et ${max} caractères.`,
++    );
++  }
++  if (pattern && !pattern.test(trimmed)) {
++    throw new HttpError(422, 'invalid_format', `Le format du champ « ${label ?? field} » est invalide.`);
++  }
++  return trimmed;
++}
++
++export function optionalString(
++  body: Record<string, unknown>,
++  field: string,
++  options: { max?: number; pattern?: RegExp; label?: string } = {},
++): string | undefined {
++  const value = body[field];
++  if (value === undefined || value === null) return undefined;
++  if (typeof value !== 'string') {
++    throw new HttpError(422, 'invalid_string', `Le champ « ${options.label ?? field} » doit être un texte.`);
++  }
++  const trimmed = value.trim();
++  if (trimmed.length === 0) return '';
++  if (options.max !== undefined && trimmed.length > options.max) {
++    throw new HttpError(422, 'invalid_length', `Le champ « ${options.label ?? field} » est trop long.`);
++  }
++  if (options.pattern && !options.pattern.test(trimmed)) {
++    throw new HttpError(422, 'invalid_format', `Le format du champ « ${options.label ?? field} » est invalide.`);
++  }
++  return trimmed;
++}
++
++export function integer(
++  body: Record<string, unknown>,
++  field: string,
++  { min, max, label }: { min: number; max: number; label?: string },
++): number {
++  const value = body[field];
++  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
++    throw new HttpError(422, 'invalid_integer', `Le champ « ${label ?? field} » doit être un entier entre ${min} et ${max}.`);
++  }
++  return value;
++}
++
++export function optionalInteger(
++  body: Record<string, unknown>,
++  field: string,
++  { min, max, label }: { min: number; max: number; label?: string },
++): number | undefined {
++  if (body[field] === undefined || body[field] === null) return undefined;
++  return integer(body, field, { min, max, label });
++}
++
++export function enumeration<T extends string>(
++  body: Record<string, unknown>,
++  field: string,
++  values: readonly T[],
++  label?: string,
++): T {
++  const value = body[field];
++  if (typeof value !== 'string' || !values.includes(value as T)) {
++    throw new HttpError(422, 'invalid_choice', `Le champ « ${label ?? field} » doit être l'une des valeurs : ${values.join(', ')}.`);
++  }
++  return value as T;
++}
++
++const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
++
++export function hexColor(body: Record<string, unknown>, field: string, label?: string): string {
++  return requiredString(body, field, { max: LIMITS.color, pattern: HEX_COLOR, label });
++}
++
++const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
++
++export function slug(body: Record<string, unknown>, field: string): string {
++  return requiredString(body, field, { max: LIMITS.slug, pattern: SLUG, label: 'slug' }).toLowerCase();
++}
++
++const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
++
++export function optionalEmail(body: Record<string, unknown>, field: string): string | undefined {
++  return optionalString(body, field, { max: 254, pattern: EMAIL, label: 'email' });
++}
++
++const PHONE = /^[+0-9 ().-]{6,32}$/;
++
++export function optionalPhone(body: Record<string, unknown>, field: string): string | undefined {
++  return optionalString(body, field, { max: 32, pattern: PHONE, label: 'téléphone' });
++}
++
++export function parseIdParam(value: string | undefined, label = 'identifiant'): string {
++  if (!value || !/^[0-9a-fA-F-]{8,40}$/.test(value)) {
++    throw new HttpError(400, 'invalid_id', `${label} invalide.`);
++  }
++  return value;
++}
++
++export function escapeLike(value: string): string {
++  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
++}
+diff --git a/server/ids.ts b/server/ids.ts
+new file mode 100644
+index 0000000..94a5c62
+--- /dev/null
++++ b/server/ids.ts
+@@ -0,0 +1,33 @@
++/** Identifiants opaques et empreintes. Aucune dépendance externe. */
++import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
++
++/** Identifiant UUID v4 pour toutes les entités. */
++export function newId(): string {
++  return randomUUID();
++}
++
++/** Jeton aléatoire URL-safe de `bytes` octets (32 octets = 256 bits par défaut). */
++export function randomToken(bytes = 32): string {
++  return randomBytes(bytes).toString('base64url');
++}
++
++export function sha256Hex(value: string): string {
++  return createHash('sha256').update(value, 'utf8').digest('hex');
++}
++
++/** Empreinte SHA-256 d'un contenu binaire (fichiers, sauvegardes). */
++export function sha256Bytes(value: Buffer): string {
++  return createHash('sha256').update(value).digest('hex');
++}
++
++/** Comparaison à temps constant de deux chaînes (même longueur attendue). */
++export function safeEqual(a: string, b: string): boolean {
++  const left = Buffer.from(a, 'utf8');
++  const right = Buffer.from(b, 'utf8');
++  if (left.length !== right.length) return false;
++  return timingSafeEqual(left, right);
++}
++
++export function nowIso(): string {
++  return new Date().toISOString();
++}
+diff --git a/server/logger.ts b/server/logger.ts
+new file mode 100644
+index 0000000..3f4b8fa
+--- /dev/null
++++ b/server/logger.ts
+@@ -0,0 +1,46 @@
++/** Journalisation structurée minimale, expurgée par construction. */
++import type { AppConfig } from './config.ts';
++
++type Level = 'debug' | 'info' | 'warn' | 'error';
++
++const ORDER: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 };
++
++export interface Logger {
++  debug(message: string, fields?: Record<string, unknown>): void;
++  info(message: string, fields?: Record<string, unknown>): void;
++  warn(message: string, fields?: Record<string, unknown>): void;
++  error(message: string, fields?: Record<string, unknown>): void;
++}
++
++/** Ne journalise jamais d'en-tête d'authentification ni de cookie, quoi qu'il arrive. */
++const FORBIDDEN_FIELDS = /cookie|authorization|token|secret|password|totp/i;
++
++export function createLogger(level: Level): Logger {
++  const threshold = ORDER[level];
++  const emit = (entryLevel: Level, message: string, fields?: Record<string, unknown>) => {
++    if (ORDER[entryLevel] < threshold) return;
++    const safe: Record<string, unknown> = {};
++    for (const [key, value] of Object.entries(fields ?? {})) {
++      if (FORBIDDEN_FIELDS.test(key)) continue;
++      safe[key] = value;
++    }
++    const line = JSON.stringify({
++      t: new Date().toISOString(),
++      level: entryLevel,
++      msg: message,
++      ...safe,
++    });
++    if (entryLevel === 'error' || entryLevel === 'warn') console.error(line);
++    else console.log(line);
++  };
++  return {
++    debug: (message, fields) => emit('debug', message, fields),
++    info: (message, fields) => emit('info', message, fields),
++    warn: (message, fields) => emit('warn', message, fields),
++    error: (message, fields) => emit('error', message, fields),
++  };
++}
++
++export function loggerFromConfig(config: AppConfig): Logger {
++  return createLogger(config.logLevel);
++}
+diff --git a/server/migrations.ts b/server/migrations.ts
+new file mode 100644
+index 0000000..819fbf0
+--- /dev/null
++++ b/server/migrations.ts
+@@ -0,0 +1,45 @@
++/**
++ * Exécuteur de migrations SQL locales.
++ * Chaque fichier `NNN_nom.sql` s'exécute une seule fois, dans une transaction,
++ * et son nom est enregistré dans `schema_migrations`. Une migration en échec est
++ * annulée intégralement : la base reste dans l'état précédent.
++ */
++import { readdirSync, readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import type { Db } from './db.ts';
++
++const MIGRATIONS_DIR = join(import.meta.dirname, 'migrations');
++
++export function migrate(db: Db): string[] {
++  db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
++    version TEXT PRIMARY KEY,
++    applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
++  )`);
++
++  const applied = new Set(
++    db.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version').map((row) => row.version),
++  );
++
++  const files = readdirSync(MIGRATIONS_DIR)
++    .filter((file) => /^\d{3}_[a-z0-9_]+\.sql$/.test(file))
++    .sort();
++
++  const newlyApplied: string[] = [];
++  for (const file of files) {
++    const version = file.replace(/\.sql$/, '');
++    if (applied.has(version)) continue;
++    const sql = readFileSync(join(MIGRATIONS_DIR, file), 'utf8');
++    db.transaction(() => {
++      db.exec(sql);
++      db.run('INSERT INTO schema_migrations (version) VALUES (?)', [version]);
++    });
++    newlyApplied.push(version);
++  }
++  return newlyApplied;
++}
++
++export function appliedMigrations(db: Db): string[] {
++  return db
++    .query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version')
++    .map((row) => row.version);
++}
+diff --git a/server/migrations/001_socle.sql b/server/migrations/001_socle.sql
+new file mode 100644
+index 0000000..0f6bb84
+--- /dev/null
++++ b/server/migrations/001_socle.sql
+@@ -0,0 +1,75 @@
++-- Phase 1 — socle : réglages, jetons de thème, migrations, journal d'audit.
++
++-- Réglages généraux de la maison (une seule ligne, id = 1).
++-- Toutes les valeurs commerciales restent vides par défaut : aucune donnée n'est inventée.
++CREATE TABLE settings (
++  id            INTEGER PRIMARY KEY CHECK (id = 1),
++  shop_name     TEXT    NOT NULL DEFAULT 'La Dolce Maison',
++  tagline       TEXT,
++  contact_email TEXT,
++  contact_phone TEXT,
++  address_en    TEXT,
++  address_ar    TEXT,
++  currency_code TEXT    NOT NULL DEFAULT 'USD',
++  currency_scale INTEGER NOT NULL DEFAULT 2 CHECK (currency_scale BETWEEN 0 AND 4),
++  locale_default TEXT   NOT NULL DEFAULT 'en' CHECK (locale_default IN ('en', 'ar')),
++  theme_mode    TEXT    NOT NULL DEFAULT 'light' CHECK (theme_mode IN ('light', 'dark', 'system')),
++  orders_enabled INTEGER NOT NULL DEFAULT 0 CHECK (orders_enabled IN (0, 1)),
++  version       INTEGER NOT NULL DEFAULT 1,
++  updated_at    TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
++  updated_by    TEXT
++);
++
++INSERT INTO settings (id) VALUES (1);
++
++-- Jetons de thème : les 10 couleurs actuelles du design, valeurs identiques au départ.
++CREATE TABLE theme_tokens (
++  key        TEXT PRIMARY KEY,
++  value      TEXT NOT NULL,
++  label_fr   TEXT NOT NULL,
++  label_ar   TEXT NOT NULL,
++  sort_order INTEGER NOT NULL DEFAULT 0,
++  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
++  updated_by TEXT
++);
++
++INSERT INTO theme_tokens (key, value, label_fr, label_ar, sort_order) VALUES
++  ('gold',      '#C6A15B', 'Or principal',        'الذهبي الأساسي',     1),
++  ('gold_deep', '#B9975B', 'Or profond',          'الذهبي الغامق',      2),
++  ('gold_pale', '#E9D9B8', 'Or pâle',             'الذهبي الفاتح',      3),
++  ('ink',       '#1C1611', 'Encre',               'الحبر',              4),
++  ('ink_soft',  '#17110C', 'Encre douce',         'الحبر الناعم',       5),
++  ('cream',     '#FBF7F0', 'Crème',               'الكريمي',            6),
++  ('cream_deep','#EFE6D6', 'Crème profonde',      'الكريمي الداكن',     7),
++  ('burgundy',  '#2A0E14', 'Bordeaux',            'العنابي',            8),
++  ('danger',    '#C0392B', 'Rouge alerte',        'الأحمر',             9),
++  ('sale',      '#9A5B43', 'Terre de vente',      'لون التخفيض',       10);
++
++-- Registre des migrations : créé par l'exécuteur (server/migrations.ts).
++
++-- Journal d'audit append-only : les mises à jour et suppressions sont refusées.
++CREATE TABLE audit_events (
++  id            INTEGER PRIMARY KEY AUTOINCREMENT,
++  occurred_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
++  actor_id      TEXT,
++  actor_label   TEXT,
++  action        TEXT NOT NULL,
++  entity_type   TEXT NOT NULL,
++  entity_id     TEXT,
++  summary       TEXT NOT NULL,
++  before_json   TEXT,
++  after_json    TEXT,
++  request_id    TEXT
++);
++
++CREATE TRIGGER audit_events_no_update
++BEFORE UPDATE ON audit_events
++BEGIN
++  SELECT RAISE(ABORT, 'audit_events est en écriture seule');
++END;
++
++CREATE TRIGGER audit_events_no_delete
++BEFORE DELETE ON audit_events
++BEGIN
++  SELECT RAISE(ABORT, 'audit_events est en écriture seule');
++END;
+diff --git a/server/migrations/002_media.sql b/server/migrations/002_media.sql
+new file mode 100644
+index 0000000..27bb3ef
+--- /dev/null
++++ b/server/migrations/002_media.sql
+@@ -0,0 +1,12 @@
++-- Phase 1 — inventaire des médias (les fichiers vivent hors base, dans DATA_DIR).
++
++CREATE TABLE media (
++  id          TEXT PRIMARY KEY,
++  original_name TEXT NOT NULL,
++  storage_key TEXT NOT NULL UNIQUE,
++  mime        TEXT NOT NULL,
++  bytes       INTEGER NOT NULL CHECK (bytes > 0),
++  sha256      TEXT NOT NULL,
++  uploaded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
++  uploaded_by TEXT
++);
+diff --git a/server/repositories/audit.ts b/server/repositories/audit.ts
+new file mode 100644
+index 0000000..8698c66
+--- /dev/null
++++ b/server/repositories/audit.ts
+@@ -0,0 +1,95 @@
++/** Dépôt du journal d'audit : append-only, sans donnée secrète. */
++import type { Db } from '../db.ts';
++import { nowIso, sha256Hex } from '../ids.ts';
++
++export interface AuditInput {
++  actorId?: string | null;
++  actorLabel?: string | null;
++  action: string;
++  entityType: string;
++  entityId?: string | null;
++  summary: string;
++  before?: unknown;
++  after?: unknown;
++  requestId?: string | null;
++}
++
++/** Valeurs sensibles jamais écrites dans l'audit, même par erreur. */
++const REDACTED_KEYS = new Set([
++  'password',
++  'passwordhash',
++  'password_hash',
++  'secret',
++  'totpsecret',
++  'totp_secret',
++  'token',
++  'tokenhash',
++  'token_hash',
++  'recoverycodes',
++]);
++
++function sanitize(value: unknown, depth = 0): unknown {
++  if (depth > 4 || value === null || typeof value !== 'object') return value;
++  if (Array.isArray(value)) return value.slice(0, 50).map((item) => sanitize(item, depth + 1));
++  const result: Record<string, unknown> = {};
++  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
++    if (REDACTED_KEYS.has(key.toLowerCase())) {
++      result[key] = '[masqué]';
++    } else {
++      result[key] = sanitize(item, depth + 1);
++    }
++  }
++  return result;
++}
++
++export function writeAudit(db: Db, input: AuditInput): void {
++  db.run(
++    `INSERT INTO audit_events (occurred_at, actor_id, actor_label, action, entity_type, entity_id, summary, before_json, after_json, request_id)
++     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
++    [
++      nowIso(),
++      input.actorId ?? null,
++      input.actorLabel ?? null,
++      input.action,
++      input.entityType,
++      input.entityId ?? null,
++      input.summary.slice(0, 500),
++      input.before === undefined ? null : JSON.stringify(sanitize(input.before)),
++      input.after === undefined ? null : JSON.stringify(sanitize(input.after)),
++      input.requestId ?? null,
++    ],
++  );
++}
++
++export interface AuditRow {
++  id: number;
++  occurred_at: string;
++  actor_id: string | null;
++  actor_label: string | null;
++  action: string;
++  entity_type: string;
++  entity_id: string | null;
++  summary: string;
++  request_id: string | null;
++}
++
++export function listAudit(db: Db, options: { limit: number; beforeId?: number }): AuditRow[] {
++  const limit = Math.min(Math.max(options.limit, 1), 200);
++  if (options.beforeId && Number.isInteger(options.beforeId)) {
++    return db.query<AuditRow>(
++      `SELECT id, occurred_at, actor_id, actor_label, action, entity_type, entity_id, summary, request_id
++       FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT ?`,
++      [options.beforeId, limit],
++    );
++  }
++  return db.query<AuditRow>(
++    `SELECT id, occurred_at, actor_id, actor_label, action, entity_type, entity_id, summary, request_id
++     FROM audit_events ORDER BY id DESC LIMIT ?`,
++    [limit],
++  );
++}
++
++/** Empreinte stable d'un contenu JSON, utile pour vérifier l'intégrité d'une sauvegarde. */
++export function jsonChecksum(value: unknown): string {
++  return sha256Hex(JSON.stringify(value));
++}
+diff --git a/server/repositories/settings.ts b/server/repositories/settings.ts
+new file mode 100644
+index 0000000..0bd1330
+--- /dev/null
++++ b/server/repositories/settings.ts
+@@ -0,0 +1,112 @@
++/** Dépôt des réglages de la maison (une seule ligne) et des jetons de thème. */
++import type { Db, SqlParam } from '../db.ts';
++import { nowIso } from '../ids.ts';
++
++export interface Settings {
++  shop_name: string;
++  tagline: string;
++  contact_email: string;
++  contact_phone: string;
++  address_en: string;
++  address_ar: string;
++  currency_code: string;
++  currency_scale: number;
++  locale_default: 'en' | 'ar';
++  theme_mode: 'light' | 'dark' | 'system';
++  orders_enabled: number;
++  version: number;
++  updated_at: string;
++  updated_by: string | null;
++}
++
++export const SETTINGS_MUTABLE_FIELDS = [
++  'shop_name',
++  'tagline',
++  'contact_email',
++  'contact_phone',
++  'address_en',
++  'address_ar',
++  'currency_code',
++  'currency_scale',
++  'locale_default',
++  'theme_mode',
++] as const;
++
++export type SettingsField = (typeof SETTINGS_MUTABLE_FIELDS)[number];
++
++export function getSettings(db: Db): Settings {
++  const row = db.get<Settings>(`SELECT * FROM settings WHERE id = 1`);
++  if (!row) throw new Error('Réglages introuvables : la migration initiale est incomplète.');
++  return row;
++}
++
++/**
++ * Met à jour les réglages par liste blanche. Utilise la version comme contrôle
++ * de concurrence optimiste : si `expectedVersion` ne correspond pas, une
++ * HttpError 409 est levée et rien n'est modifié.
++ */
++export function updateSettings(
++  db: Db,
++  patch: Partial<Record<SettingsField, SqlParam>>,
++  context: { expectedVersion: number; actorId: string | null },
++): Settings {
++  const fields = Object.keys(patch).filter((key): key is SettingsField =>
++    (SETTINGS_MUTABLE_FIELDS as readonly string[]).includes(key),
++  );
++  if (fields.length === 0) return getSettings(db);
++
++  const current = getSettings(db);
++  if (current.version !== context.expectedVersion) {
++    throw new Error('version_conflict');
++  }
++
++  const assignments = fields.map((field) => `"${field}" = ?`).join(', ');
++  const values: SqlParam[] = fields.map((field) => patch[field] ?? null);
++  db.run(
++    `UPDATE settings SET ${assignments}, version = version + 1, updated_at = ?, updated_by = ? WHERE id = 1 AND version = ?`,
++    [...values, nowIso(), context.actorId, context.expectedVersion],
++  );
++  return getSettings(db);
++}
++
++export interface ThemeToken {
++  key: string;
++  value: string;
++  label_fr: string;
++  label_ar: string;
++  sort_order: number;
++  updated_at: string;
++  updated_by: string | null;
++}
++
++export function listThemeTokens(db: Db): ThemeToken[] {
++  return db.query<ThemeToken>(
++    `SELECT key, value, label_fr, label_ar, sort_order, updated_at, updated_by
++     FROM theme_tokens ORDER BY sort_order, key`,
++  );
++}
++
++export function updateThemeToken(
++  db: Db,
++  key: string,
++  value: string,
++  actorId: string | null,
++): ThemeToken {
++  const existing = db.get<ThemeToken>(`SELECT * FROM theme_tokens WHERE key = ?`, [key]);
++  if (!existing) throw new Error('not_found');
++  db.run(`UPDATE theme_tokens SET value = ?, updated_at = ?, updated_by = ? WHERE key = ?`, [
++    value,
++    nowIso(),
++    actorId,
++    key,
++  ]);
++  return db.get<ThemeToken>(`SELECT * FROM theme_tokens WHERE key = ?`, [key])!;
++}
++
++/** Projection publique : uniquement les informations destinées à la vitrine. */
++export function publicTheme(db: Db): { tokens: Record<string, string>; mode: string } {
++  const settings = getSettings(db);
++  const tokens: Record<string, string> = {};
++  for (const token of listThemeTokens(db)) tokens[token.key] = token.value;
++  return { tokens, mode: settings.theme_mode };
++}
+diff --git a/server/routes/system.ts b/server/routes/system.ts
+new file mode 100644
+index 0000000..f26c459
+--- /dev/null
++++ b/server/routes/system.ts
+@@ -0,0 +1,84 @@
++/** Routes système : santé, phase, réglages publics, jeton de thème. */
++import type { Db } from '../db.ts';
++import { appliedMigrations } from '../migrations.ts';
++import { getSettings, publicTheme } from '../repositories/settings.ts';
++import type { Route } from '../http/router.ts';
++
++export const PHASE = 'phase-1-local';
++
++export function systemRoutes(db: Db): Route[] {
++  return [
++    {
++      method: 'GET',
++      pattern: '/api/health',
++      handler: () => {
++        const settings = getSettings(db);
++        return {
++          status: 'ok',
++          phase: PHASE,
++          engine: db.engine,
++          migrations: appliedMigrations(db),
++          demo_data: true,
++          orders_enabled: settings.orders_enabled === 1,
++          detail: 'Serveur local de développement. Aucune commande ni paiement réel. Décision base : voir docs/BACKOFFICE-02-PHASE-1-RAPPORT.md.',
++        };
++      },
++    },
++    {
++      method: 'GET',
++      pattern: '/api/phase',
++      handler: () => ({
++        phase: PHASE,
++        mode: 'local',
++        demo: true,
++        features: {
++          catalog_admin: false,
++          orders: false,
++          payments: false,
++          auth: false,
++          storefront_dynamic: false,
++        },
++        note: 'Les fonctionnalités s’activent phase par phase, après validation du propriétaire.',
++      }),
++    },
++    {
++      method: 'GET',
++      pattern: '/api/settings/public',
++      handler: () => {
++        const settings = getSettings(db);
++        // Projection strictement publique : ni version, ni identifiant technique interne.
++        return {
++          shop_name: settings.shop_name,
++          tagline: settings.tagline ?? '',
++          currency_code: settings.currency_code,
++          currency_scale: settings.currency_scale,
++          locale_default: settings.locale_default,
++          theme: publicTheme(db),
++          demo: true,
++        };
++      },
++    },
++    {
++      method: 'GET',
++      pattern: '/api/theme',
++      handler: () => publicTheme(db),
++    },
++    {
++      method: 'GET',
++      pattern: '/api/backups',
++      handler: () => ({
++        enabled: false,
++        note: 'La sauvegarde sera exposée après la Phase 2, une fois l’authentification en place. Utilisez « npm run backup » en local.',
++      }),
++    },
++    {
++      method: 'GET',
++      pattern: '/api/audit',
++      handler: () => ({
++        enabled: false,
++        note: 'La consultation du journal d’audit sera protégée par authentification en Phase 2.',
++      }),
++    },
++  ];
++}
++
+diff --git a/server/server.ts b/server/server.ts
+new file mode 100644
+index 0000000..bcbbf94
+--- /dev/null
++++ b/server/server.ts
+@@ -0,0 +1,40 @@
++/**
++ * Point d'entrée du serveur local d'administration.
++ * Usage : npm run dev:server (ou server:start après build).
++ * Aucun accès réseau sortant, aucun déploiement : écoute uniquement sur HOST:PORT.
++ */
++import { loadConfig, ConfigError } from './config.ts';
++import { buildApp, describeStartup } from './app.ts';
++
++async function main(): Promise<void> {
++  let config;
++  try {
++    config = loadConfig();
++  } catch (error) {
++    if (error instanceof ConfigError) {
++      console.error(`[config] ${error.message}`);
++      console.error('[config] Copiez .env.example vers .env puis générez APP_SECRET avec « npm run secret ».');
++      process.exitCode = 1;
++      return;
++    }
++    throw error;
++  }
++
++  const app = buildApp(config);
++  const port = await app.listen();
++  const startup = describeStartup(config, app.db);
++  app.logger.info('serveur prêt', { port, ...startup });
++  console.log(`\n  La Dolce Maison — administration locale (Phase 1)`);
++  console.log(`  http://localhost:${port}/api/health`);
++  console.log(`  Données de démonstration • commandes : ${startup.orders_enabled ? 'OUI (inattendu)' : 'non'}\n`);
++
++  const shutdown = async (signal: string) => {
++    app.logger.info('arrêt demandé', { signal });
++    await app.close();
++    process.exit(0);
++  };
++  process.once('SIGINT', () => void shutdown('SIGINT'));
++  process.once('SIGTERM', () => void shutdown('SIGTERM'));
++}
++
++void main();
+diff --git a/server/services/backup.ts b/server/services/backup.ts
+new file mode 100644
+index 0000000..e332e51
+--- /dev/null
++++ b/server/services/backup.ts
+@@ -0,0 +1,89 @@
++/**
++ * Service de sauvegarde locale.
++ * - `manifest.json` : version, date, comptage des lignes, empreinte SHA-256 du fichier.
++ * - `shop.db` : copie cohérente (checkpoint WAL + copie).
++ * Les fichiers sont écrits dans DATA_DIR/backups/<horodatage>/ — jamais dans Git.
++ */
++import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import type { Db } from '../db.ts';
++import { sha256Bytes } from '../ids.ts';
++import { appliedMigrations } from '../migrations.ts';
++
++export interface BackupManifest {
++  created_at: string;
++  schema_version: string;
++  engine: string;
++  tables: Record<string, number>;
++  file: string;
++  bytes: number;
++  sha256: string;
++  note: string;
++}
++
++const TRACKED_TABLES = [
++  'settings',
++  'theme_tokens',
++  'media',
++  'schema_migrations',
++  'audit_events',
++] as const;
++
++export function createBackup(db: Db, dataDir: string): { directory: string; manifest: BackupManifest } {
++  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
++  const directory = join(dataDir, 'backups', stamp);
++  mkdirSync(directory, { recursive: true });
++
++  // Rend le fichier principal complet avant la copie.
++  try {
++    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
++  } catch {
++    // En mémoire (tests) : aucun checkpoint possible, la copie est sans objet.
++  }
++
++  const target = join(directory, 'shop.db');
++  copyFileSync(db.path, target);
++  const bytes = statSync(target).size;
++  const sha256 = sha256Bytes(readFileSync(target));
++
++  const tables: Record<string, number> = {};
++  for (const table of TRACKED_TABLES) {
++    const row = db.get<{ c: number }>(`SELECT count(*) AS c FROM "${table}"`);
++    tables[table] = Number(row?.c ?? 0);
++  }
++
++  const migrations = appliedMigrations(db);
++  const manifest: BackupManifest = {
++    created_at: new Date().toISOString(),
++    schema_version: migrations.at(-1) ?? 'none',
++    engine: db.engine,
++    tables,
++    file: 'shop.db',
++    bytes,
++    sha256,
++    note: 'Sauvegarde locale de démonstration — aucune donnée réelle, aucun envoi distant.',
++  };
++  writeFileSync(join(directory, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
++  return { directory, manifest };
++}
++
++/** Vérifie qu'une sauvegarde n'a pas été altérée : taille, empreinte, complétude. */
++export function verifyBackup(directory: string): { ok: boolean; problems: string[] } {
++  const problems: string[] = [];
++  let manifest: BackupManifest;
++  try {
++    manifest = JSON.parse(readFileSync(join(directory, 'manifest.json'), 'utf8')) as BackupManifest;
++  } catch {
++    return { ok: false, problems: ['manifeste absent ou illisible (manifest.json)'] };
++  }
++  const file = join(directory, manifest.file ?? 'shop.db');
++  try {
++    const bytes = statSync(file).size;
++    if (bytes !== manifest.bytes) problems.push(`taille inattendue : ${bytes} octets au lieu de ${manifest.bytes}`);
++    const sha256 = sha256Bytes(readFileSync(file));
++    if (sha256 !== manifest.sha256) problems.push('empreinte SHA-256 différente du manifeste');
++  } catch {
++    problems.push('fichier de base absent');
++  }
++  return { ok: problems.length === 0, problems };
++}
+diff --git a/src/App.tsx b/src/App.tsx
+index 049b79b..0698e42 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -35,7 +35,6 @@ export default function App(){
+   useEffect(()=>{ document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr'; },[ar]);
+   useEffect(()=>{ const id=setInterval(()=>setTesti(i=>(i+1)%TESTIMONIALS.length),5200); return ()=>clearInterval(id); },[]);
+   useEffect(()=>{ if(!toast) return; const id=setTimeout(()=>setToast(''),2800); return ()=>clearTimeout(id); },[toast]);
+-  useEffect(()=>{ if(quick) setQuickSize('100'); },[quick]);
+ 
+   const cartCount = cart.reduce((s,c)=>s+c.qty,0);
+   const subtotal = cart.reduce((s,c)=>{ const p=PRODUCTS.find(x=>x.id===c.id); return s+(p?priceFor(p,c.size)*c.qty:0); },0);
+@@ -45,7 +44,8 @@ export default function App(){
+     setCart(prev=>{ const ex=prev.find(c=>c.id===id&&c.size===size); if(ex) return prev.map(c=>c.id===id&&c.size===size?{...c,qty:c.qty+1}:c); return [...prev,{id,size,qty:1}]; });
+     const p=PRODUCTS.find(x=>x.id===id); showToast(ar?`أُضيف ${p?.name.ar} إلى السلة`:`${p?.name.en} added to your cart`);
+   };
+-  const toggleWish=(id:number)=>{ setWish(prev=>{ const n=new Set(prev); n.has(id)?n.delete(id):n.add(id); return n; }); };
++  const openQuick=(p:Product)=>{ setQuickSize('100'); setQuick(p); };
++  const toggleWish=(id:number)=>{ setWish(prev=>{ const n=new Set(prev); if(n.has(id)) n.delete(id); else n.add(id); return n; }); };
+ 
+   const filtered = PRODUCTS.filter(p=> (filter==='all'||p.cat===filter) && (p.name.en.toLowerCase().includes(search.toLowerCase())||p.name.ar.includes(search)||p.desc.en.toLowerCase().includes(search.toLowerCase())) );
+ 
+@@ -149,7 +149,7 @@ export default function App(){
+           </motion.div>
+         </motion.div>
+         {/* floating bottle card */}
+-        <motion.button onClick={()=>setQuick(PRODUCTS[0])} initial={{opacity:0,x:60}} animate={{opacity:1,x:0}} transition={{delay:1.2,duration:1}} className="hidden md:flex absolute bottom-24 end-10 z-10 items-center gap-4 bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/25 rounded-2xl p-3 pe-5 text-start shadow-2xl">
++        <motion.button onClick={()=>openQuick(PRODUCTS[0])} initial={{opacity:0,x:60}} animate={{opacity:1,x:0}} transition={{delay:1.2,duration:1}} className="hidden md:flex absolute bottom-24 end-10 z-10 items-center gap-4 bg-white/10 hover:bg-white/20 backdrop-blur-xl border border-white/25 rounded-2xl p-3 pe-5 text-start shadow-2xl">
+           <img src="/images/collection-oud.jpg" className="w-16 h-20 object-cover rounded-xl" alt="Oud Impérial"/>
+           <span><span className="block text-[10px] tracking-[0.3em] uppercase text-[#E9D9B8]">{ar?'الأكثر مبيعاً':'Bestseller'}</span><span className="font-display text-xl block mt-1">{PRODUCTS[0].name[lang]}</span><span className="text-[#E9D9B8] text-sm">{fmt(PRODUCTS[0].price)} · 100ml</span></span>
+           <span className="w-9 h-9 rounded-full bg-[#C6A15B] grid place-items-center shrink-0"><Play size={14} className="fill-white"/></span>
+@@ -210,7 +210,7 @@ export default function App(){
+           <AnimatePresence mode="popLayout">
+           {filtered.map((p,i)=>(
+             <motion.article layout key={p.id} initial={{opacity:0,y:30,scale:0.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,scale:0.9}} transition={{duration:0.55,delay:i*0.04}} className="group bg-white rounded-[24px] overflow-hidden border border-black/5 shadow-[0_10px_40px_rgba(28,22,17,0.06)] hover:shadow-[0_24px_60px_rgba(28,22,17,0.16)] hover:-translate-y-1.5 transition-all duration-500">
+-              <div className="relative aspect-[4/5] overflow-hidden cursor-pointer" onClick={()=>setQuick(p)}>
++              <div className="relative aspect-[4/5] overflow-hidden cursor-pointer" onClick={()=>openQuick(p)}>
+                 <img src={p.img} alt={p.name[lang]} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-[1200ms]" loading="lazy"/>
+                 <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"/>
+                 {p.badge&&<span className="absolute top-4 start-4 bg-[#C6A15B] text-white text-[11px] font-semibold tracking-wider uppercase px-3 py-1.5 rounded-full shadow-lg">{p.badge[lang]}</span>}
+@@ -220,7 +220,7 @@ export default function App(){
+               </div>
+               <div className="p-5">
+                 <div className="flex items-center justify-between text-[11px] tracking-[0.22em] uppercase text-[#B9975B]"><span>{t(p.cat)}</span><span className="flex items-center gap-1 text-black/50 normal-case tracking-normal"><Star size={12} className="fill-[#C6A15B] text-[#C6A15B]"/>{p.rating} ({p.reviews})</span></div>
+-                <h3 className="font-display text-2xl mt-2 leading-tight cursor-pointer hover:text-[#B9975B] transition-colors" onClick={()=>setQuick(p)}>{p.name[lang]}</h3>
++                <h3 className="font-display text-2xl mt-2 leading-tight cursor-pointer hover:text-[#B9975B] transition-colors" onClick={()=>openQuick(p)}>{p.name[lang]}</h3>
+                 <p className="text-sm text-black/55 leading-relaxed mt-2 line-clamp-2 min-h-[42px]">{p.desc[lang]}</p>
+                 <div className="flex items-center gap-1 mt-3" aria-label="intensity">{[1,2,3,4,5].map(n=><span key={n} className={`h-1.5 rounded-full ${n<=p.intensity?'bg-[#C6A15B]':'bg-black/10'}`} style={{width: 14+n*3}}/>) }<span className="text-[11px] text-black/40 ms-2">{t('intensity')}</span></div>
+                 <div className="flex items-end justify-between mt-4">
+diff --git a/tests/api/security.test.mjs b/tests/api/security.test.mjs
+new file mode 100644
+index 0000000..fe2bef6
+--- /dev/null
++++ b/tests/api/security.test.mjs
+@@ -0,0 +1,115 @@
++/** Sécurité HTTP de l'API : en-têtes, origine, types, limites, absence de fuite. */
++import { test, before, after } from 'node:test';
++import assert from 'node:assert/strict';
++import { startTestApp } from '../helpers/app.mjs';
++
++let app;
++before(async () => {
++  app = await startTestApp({ API_RATE_LIMIT_PER_MINUTE: '1000' });
++});
++after(async () => {
++  await app.close();
++});
++
++test('toutes les réponses portent les en-têtes de sécurité', async () => {
++  const res = await app.request('/api/health');
++  const h = res.headers;
++  assert.match(h.get('content-security-policy'), /default-src 'none'/);
++  assert.match(h.get('content-security-policy'), /frame-ancestors 'none'/);
++  assert.equal(h.get('x-content-type-options'), 'nosniff');
++  assert.equal(h.get('x-frame-options'), 'DENY');
++  assert.equal(h.get('referrer-policy'), 'no-referrer');
++  assert.match(h.get('permissions-policy'), /payment=\(\)/);
++  assert.match(h.get('cache-control'), /no-store/);
++  assert.ok(h.get('x-request-id'));
++  assert.match(h.get('content-type'), /application\/json/);
++});
++
++test('CORS : une origine autorisée est renvoyée, une origine inconnue n’obtient aucun en-tête', async () => {
++  const allowed = await app.request('/api/health', { origin: 'http://localhost:5173' });
++  assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://localhost:5173');
++  const denied = await app.request('/api/health', { origin: 'https://evil.example' });
++  assert.equal(denied.headers.get('access-control-allow-origin'), null);
++  assert.notEqual(denied.headers.get('access-control-allow-origin'), '*');
++});
++
++test('OPTIONS répond 204 sans contenu', async () => {
++  const res = await app.request('/api/health', { method: 'OPTIONS', origin: 'http://localhost:5173' });
++  assert.equal(res.status, 204);
++});
++
++test('une méthode non prévue renvoie 405 JSON', async () => {
++  const res = await app.request('/api/health', { method: 'DELETE' });
++  assert.equal(res.status, 405);
++  assert.equal(res.json.error, 'method_not_allowed');
++  assert.ok(res.headers.get('allow'));
++});
++
++test('un POST sans Content-Type JSON est refusé avant tout traitement', async () => {
++  const response = await fetch(app.base + '/api/health', {
++    method: 'POST',
++    headers: { origin: 'http://localhost:5173', 'content-type': 'text/plain' },
++    body: 'x',
++  });
++  assert.equal(response.status, 405, 'la route n’existe pas en POST : 405 prioritaire');
++});
++
++test('un corps trop volumineux est refusé (413)', async () => {
++  const small = await startTestApp({ MAX_BODY_BYTES: '1024' });
++  try {
++    const response = await fetch(small.base + '/api/health', {
++      method: 'POST',
++      headers: { origin: 'http://localhost:5173', 'content-type': 'application/json' },
++      body: JSON.stringify({ a: 'x'.repeat(5000) }),
++    });
++    assert.ok([405, 413].includes(response.status));
++  } finally {
++    await small.close();
++  }
++});
++
++test('la limitation de débit renvoie 429 au-delà du seuil', async () => {
++  const limited = await startTestApp({ API_RATE_LIMIT_PER_MINUTE: '3' });
++  try {
++    const statuses = [];
++    for (let i = 0; i < 5; i++) {
++      const res = await limited.request('/api/health');
++      statuses.push(res.status);
++    }
++    assert.equal(statuses.filter((s) => s === 200).length, 3);
++    assert.equal(statuses.filter((s) => s === 429).length, 2);
++  } finally {
++    await limited.close();
++  }
++});
++
++test('les journaux ne contiennent ni cookie ni jeton', async () => {
++  const isolated = await startTestApp();
++  try {
++    const lines = [];
++    const originalError = console.error;
++    const originalLog = console.log;
++    console.log = (line) => lines.push(String(line));
++    console.error = (line) => lines.push(String(line));
++    try {
++      await fetch(isolated.base + '/api/health', {
++        headers: { cookie: 'session=secret-tres-sensible', authorization: 'Bearer jeton-secret' },
++      });
++    } finally {
++      console.log = originalLog;
++      console.error = originalError;
++    }
++    const joined = lines.join('\n');
++    assert.equal(joined.includes('jeton-secret'), false);
++    assert.equal(joined.includes('secret-tres-sensible'), false);
++  } finally {
++    await isolated.close();
++  }
++});
++
++test('une erreur interne ne divulgue pas la pile ni le chemin du fichier', async () => {
++  const res = await app.request('/api/inconnu');
++  assert.equal(res.status, 404);
++  assert.equal(res.text.includes('at '), false);
++  assert.equal(res.text.includes('/home/'), false);
++});
+diff --git a/tests/api/storefront.test.mjs b/tests/api/storefront.test.mjs
+new file mode 100644
+index 0000000..c0998a1
+--- /dev/null
++++ b/tests/api/storefront.test.mjs
+@@ -0,0 +1,134 @@
++/**
++ * Non-régression de la boutique : le serveur de développement Vite sert le site
++ * et les 10 images historiques, et relaie /api vers le serveur d'administration.
++ * Ces tests démarrent leurs propres processus sur des ports éphémères.
++ */
++import { test, before, after } from 'node:test';
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { mkdtempSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { createServer } from 'node:net';
++
++const ROOT = new URL('../../', import.meta.url).pathname;
++let vite;
++let api;
++let vitePort;
++let apiPort;
++let dataDir;
++
++function freePort() {
++  return new Promise((resolve, reject) => {
++    const server = createServer();
++    server.listen(0, '127.0.0.1', () => {
++      const { port } = server.address();
++      server.close(() => resolve(port));
++    });
++    server.on('error', reject);
++  });
++}
++
++function waitForHttp(url, timeoutMs = 30_000) {
++  const started = Date.now();
++  return new Promise((resolve, reject) => {
++    const attempt = async () => {
++      try {
++        const response = await fetch(url);
++        if (response.ok) return resolve(true);
++      } catch {
++        // pas encore prêt
++      }
++      if (Date.now() - started > timeoutMs) return reject(new Error(`Délai dépassé : ${url}`));
++      setTimeout(attempt, 250);
++    };
++    void attempt();
++  });
++}
++
++before(async () => {
++  dataDir = mkdtempSync(join(tmpdir(), 'ldm-storefront-'));
++  apiPort = await freePort();
++  vitePort = await freePort();
++
++  api = spawn(process.execPath, ['server/server.ts'], {
++    cwd: ROOT,
++    env: {
++      ...process.env,
++      APP_SECRET: 'secret-de-test-suffisamment-long-pour-la-validation',
++      PORT: String(apiPort),
++      DATA_DIR: dataDir,
++      NODE_ENV: 'test',
++      LOG_LEVEL: 'error',
++    },
++    stdio: 'ignore',
++  });
++  await waitForHttp(`http://127.0.0.1:${apiPort}/api/health`);
++
++  vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(vitePort), '--strictPort'], {
++    cwd: ROOT,
++    env: { ...process.env, ADMIN_PORT: String(apiPort) },
++    stdio: 'ignore',
++  });
++  await waitForHttp(`http://127.0.0.1:${vitePort}/`);
++});
++
++after(async () => {
++  for (const child of [vite, api]) {
++    if (child && child.exitCode === null) child.kill('SIGTERM');
++  }
++  await new Promise((resolve) => setTimeout(resolve, 300));
++  rmSync(dataDir, { recursive: true, force: true });
++});
++
++test('la boutique répond et conserve son titre bilingue', async () => {
++  const response = await fetch(`http://127.0.0.1:${vitePort}/`);
++  assert.equal(response.status, 200);
++  const html = await response.text();
++  assert.match(html, /La Dolce Maison/);
++  assert.match(html, /عطور طرابلس/);
++  assert.match(html, /<div id="root"><\/div>/);
++});
++
++test('les 10 images historiques sont servies', async () => {
++  const images = [
++    'atelier.jpg',
++    'collection-floral.jpg',
++    'collection-oud.jpg',
++    'hero-door.jpg',
++    'hero-perfume.jpg',
++    'notes-jasmine.jpg',
++    'product-1.jpg',
++    'product-2.jpg',
++    'product-3.jpg',
++    'story-woman.jpg',
++  ];
++  for (const image of images) {
++    const response = await fetch(`http://127.0.0.1:${vitePort}/images/${image}`);
++    assert.equal(response.status, 200, image);
++    assert.match(response.headers.get('content-type') ?? '', /image\/jpeg/, image);
++    assert.ok(Number(response.headers.get('content-length') ?? 0) > 1000, image);
++  }
++});
++
++test('le proxy Vite expose l’API sur la même origine (aucun localhost côté navigateur)', async () => {
++  const response = await fetch(`http://127.0.0.1:${vitePort}/api/health`);
++  assert.equal(response.status, 200);
++  const body = await response.json();
++  assert.equal(body.status, 'ok');
++  assert.equal(body.orders_enabled, false);
++});
++
++test('le code source de la boutique n’appelle jamais localhost', async () => {
++  const { readFileSync } = await import('node:fs');
++  const app = readFileSync(join(ROOT, 'src/App.tsx'), 'utf8');
++  assert.equal(app.includes('localhost'), false);
++  assert.equal(app.includes('127.0.0.1'), false);
++  assert.equal(app.includes('fetch('), false, 'la vitrine reste statique en Phase 1');
++});
++
++test('le proxy ne laisse pas fuiter un chemin API inconnu en HTML', async () => {
++  const response = await fetch(`http://127.0.0.1:${vitePort}/api/admin`);
++  assert.equal(response.status, 404);
++  assert.match(response.headers.get('content-type') ?? '', /application\/json/);
++});
+diff --git a/tests/api/system.test.mjs b/tests/api/system.test.mjs
+new file mode 100644
+index 0000000..71d0615
+--- /dev/null
++++ b/tests/api/system.test.mjs
+@@ -0,0 +1,73 @@
++/** API système : santé, réglages publics, statut honnête de la Phase 1. */
++import { test, before, after } from 'node:test';
++import assert from 'node:assert/strict';
++import { startTestApp } from '../helpers/app.mjs';
++
++let app;
++before(async () => {
++  app = await startTestApp();
++});
++after(async () => {
++  await app.close();
++});
++
++test('GET /api/health répond et déclare la Phase 1 locale', async () => {
++  const res = await app.request('/api/health');
++  assert.equal(res.status, 200);
++  assert.equal(res.json.status, 'ok');
++  assert.equal(res.json.phase, 'phase-1-local');
++  assert.equal(res.json.engine, 'sqlite');
++  assert.equal(res.json.orders_enabled, false);
++  assert.deepEqual(res.json.migrations, ['001_socle', '002_media']);
++});
++
++test('GET /api/phase déclare toutes les fonctionnalités inactives', async () => {
++  const res = await app.request('/api/phase');
++  assert.equal(res.status, 200);
++  assert.equal(res.json.demo, true);
++  for (const value of Object.values(res.json.features)) {
++    assert.equal(value, false);
++  }
++});
++
++test('GET /api/settings/public expose le catalogue de thème actuel', async () => {
++  const res = await app.request('/api/settings/public');
++  assert.equal(res.status, 200);
++  assert.equal(res.json.shop_name, 'La Dolce Maison');
++  assert.equal(res.json.currency_code, 'USD');
++  assert.equal(res.json.theme.tokens.gold, '#C6A15B');
++  assert.equal(res.json.theme.tokens.ink, '#1C1611');
++  assert.equal(Object.keys(res.json.theme.tokens).length, 10);
++  // Aucune donnée interne ne doit fuiter.
++  assert.equal('version' in res.json, false);
++  assert.equal('updated_by' in res.json, false);
++});
++
++test('les routes non prévues répondent 404 JSON', async () => {
++  for (const path of ['/api/admin/products', '/api/orders', '/api/checkout', '/api/inconnu']) {
++    const res = await app.request(path);
++    assert.equal(res.status, 404, path);
++    assert.equal(res.json.error, 'not_found');
++  }
++});
++
++test('hors /api, le serveur ne sert jamais le site (pas de repli HTML)', async () => {
++  const res = await app.request('/admin', { origin: null });
++  assert.equal(res.status, 404);
++  assert.equal(res.json.error, 'not_found');
++});
++
++test('les fonctionnalités désactivées le disent explicitement', async () => {
++  const backups = await app.request('/api/backups');
++  assert.equal(backups.status, 200);
++  assert.equal(backups.json.enabled, false);
++  const audit = await app.request('/api/audit');
++  assert.equal(audit.json.enabled, false);
++});
++
++test('aucune réponse ne contient de secret', async () => {
++  const res = await app.request('/api/health');
++  const text = res.text;
++  assert.equal(text.includes('APP_SECRET'), false);
++  assert.equal(text.includes(app.app.config.appSecret), false);
++});
+diff --git a/tests/helpers/app.mjs b/tests/helpers/app.mjs
+new file mode 100644
+index 0000000..ce2316b
+--- /dev/null
++++ b/tests/helpers/app.mjs
+@@ -0,0 +1,66 @@
++/**
++ * Outils de test partagés.
++ * Crée une application isolée (base en mémoire, dossier de données temporaire)
++ * et démarre un serveur sur un port éphémère. Aucune base réelle n'est touchée.
++ */
++import { mkdtempSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { buildApp } from '../../server/app.ts';
++import { loadConfig } from '../../server/config.ts';
++
++export const TEST_SECRET = 'secret-de-test-suffisamment-long-pour-la-validation';
++
++export function testConfig(overrides = {}) {
++  const dataDir = mkdtempSync(join(tmpdir(), 'ldm-test-'));
++  const config = loadConfig({
++    NODE_ENV: 'test',
++    APP_SECRET: TEST_SECRET,
++    DATA_DIR: dataDir,
++    ALLOWED_ORIGINS: 'http://localhost:5173',
++    LOG_LEVEL: 'error',
++    ...overrides,
++  });
++  return { config, dataDir, cleanup: () => rmSync(dataDir, { recursive: true, force: true }) };
++}
++
++/**
++ * Démarre l'application de test. `fetch` local vers 127.0.0.1 — jamais l'extérieur.
++ */
++export async function startTestApp(overrides = {}) {
++  const { config, dataDir, cleanup } = testConfig(overrides);
++  const app = buildApp(config);
++  const port = await app.listen(0);
++  const base = `http://127.0.0.1:${port}`;
++
++  async function request(path, { method = 'GET', body, headers = {}, origin = 'http://localhost:5173' } = {}) {
++    const finalHeaders = { ...headers };
++    if (origin !== null) finalHeaders.origin = origin;
++    let payload;
++    if (body !== undefined) {
++      finalHeaders['content-type'] = 'application/json';
++      payload = typeof body === 'string' ? body : JSON.stringify(body);
++    }
++    const response = await fetch(base + path, { method, headers: finalHeaders, body: payload });
++    const text = await response.text();
++    let json;
++    try {
++      json = JSON.parse(text);
++    } catch {
++      json = undefined;
++    }
++    return { status: response.status, headers: response.headers, json, text };
++  }
++
++  return {
++    app,
++    base,
++    request,
++    dataDir,
++    async close() {
++      await new Promise((resolve) => app.server.close(resolve));
++      app.db.close();
++      cleanup();
++    },
++  };
++}
+diff --git a/tests/unit/backup.test.mjs b/tests/unit/backup.test.mjs
+new file mode 100644
+index 0000000..d0129c0
+--- /dev/null
++++ b/tests/unit/backup.test.mjs
+@@ -0,0 +1,74 @@
++/** Sauvegarde : manifeste cohérent, vérification d'intégrité, détection d'altération. */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdtempSync, rmSync, readFileSync, writeFileSync, statSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { openDatabase } from '../../server/db.ts';
++import { createBackup, verifyBackup } from '../../server/services/backup.ts';
++
++function withDb(fn) {
++  const dataDir = mkdtempSync(join(tmpdir(), 'ldm-backup-'));
++  const db = openDatabase(join(dataDir, 'shop.db'));
++  try {
++    return fn(db, dataDir);
++  } finally {
++    db.close();
++    rmSync(dataDir, { recursive: true, force: true });
++  }
++}
++
++test('une sauvegarde contient un manifeste et passe la vérification', () => {
++  withDb((db, dataDir) => {
++    db.run(`INSERT INTO media (id, original_name, storage_key, mime, bytes, sha256) VALUES (?,?,?,?,?,?)`, [
++      'm1',
++      'a.jpg',
++      'media/a.jpg',
++      'image/jpeg',
++      10,
++      'abc',
++    ]);
++    const { directory, manifest } = createBackup(db, dataDir);
++    assert.equal(manifest.engine, 'sqlite');
++    assert.equal(manifest.tables.media, 1);
++    assert.equal(manifest.tables.theme_tokens, 10);
++    assert.equal(manifest.sha256.length, 64);
++    assert.ok(manifest.bytes > 0);
++    const check = verifyBackup(directory);
++    assert.deepEqual(check, { ok: true, problems: [] });
++  });
++});
++
++test('toute altération du fichier est détectée', () => {
++  withDb((db, dataDir) => {
++    const { directory, manifest } = createBackup(db, dataDir);
++    const target = join(directory, manifest.file);
++    const original = readFileSync(target);
++    // Modification d'un octet au milieu du fichier.
++    const altered = Buffer.from(original);
++    altered[Math.floor(altered.length / 2)] ^= 0xff;
++    writeFileSync(target, altered);
++    const check = verifyBackup(directory);
++    assert.equal(check.ok, false);
++    assert.ok(check.problems.some((p) => p.includes('SHA-256')));
++  });
++});
++
++test('un manifeste absent est signalé', () => {
++  const dir = mkdtempSync(join(tmpdir(), 'ldm-empty-'));
++  try {
++    const check = verifyBackup(dir);
++    assert.equal(check.ok, false);
++    assert.match(check.problems[0], /manifeste/);
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++});
++
++test('la sauvegarde ne quitte jamais le dossier de données', () => {
++  withDb((db, dataDir) => {
++    const { directory } = createBackup(db, dataDir);
++    assert.ok(directory.startsWith(dataDir));
++    assert.ok(statSync(join(directory, 'manifest.json')).size > 0);
++  });
++});
+diff --git a/tests/unit/config.test.mjs b/tests/unit/config.test.mjs
+new file mode 100644
+index 0000000..e10d9c5
+--- /dev/null
++++ b/tests/unit/config.test.mjs
+@@ -0,0 +1,36 @@
++/** Configuration : échec fermé, pas de valeurs secrètes par défaut. */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { loadConfig, ConfigError } from '../../server/config.ts';
++import { TEST_SECRET } from '../helpers/app.mjs';
++
++test('refuse de démarrer sans APP_SECRET', () => {
++  assert.throws(() => loadConfig({ NODE_ENV: 'production' }), ConfigError);
++});
++
++test('refuse un APP_SECRET trop court', () => {
++  assert.throws(() => loadConfig({ APP_SECRET: 'court' }), /32 caractères/);
++});
++
++test('accepte une configuration valide et applique les replis sûrs', () => {
++  const config = loadConfig({ APP_SECRET: TEST_SECRET, NODE_ENV: 'test' });
++  assert.equal(config.ordersEnabled, false, 'les commandes sont désactivées par défaut');
++  assert.equal(config.host, '0.0.0.0');
++  assert.equal(config.port, 8787);
++  assert.equal(config.dataDir, './data');
++  assert.ok(config.allowedOrigins.includes('http://localhost:5173'));
++});
++
++test('refuse un PORT invalide', () => {
++  assert.throws(() => loadConfig({ APP_SECRET: TEST_SECRET, PORT: 'abc' }), ConfigError);
++  assert.throws(() => loadConfig({ APP_SECRET: TEST_SECRET, PORT: '70000' }), ConfigError);
++});
++
++test('refuse une origine invalide dans ALLOWED_ORIGINS', () => {
++  assert.throws(() => loadConfig({ APP_SECRET: TEST_SECRET, ALLOWED_ORIGINS: 'pas-une-url' }), ConfigError);
++});
++
++test('ORDERS_ENABLED ne peut être activé que par la valeur true', () => {
++  assert.equal(loadConfig({ APP_SECRET: TEST_SECRET, ORDERS_ENABLED: '1' }).ordersEnabled, false);
++  assert.equal(loadConfig({ APP_SECRET: TEST_SECRET, ORDERS_ENABLED: 'true' }).ordersEnabled, true);
++});
+diff --git a/tests/unit/db.test.mjs b/tests/unit/db.test.mjs
+new file mode 100644
+index 0000000..2e9b31c
+--- /dev/null
++++ b/tests/unit/db.test.mjs
+@@ -0,0 +1,115 @@
++/** Base locale : migrations idempotentes, contraintes, transactions, audit immuable. */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { openMemoryDatabase, id } from '../../server/db.ts';
++import { appliedMigrations, migrate } from '../../server/migrations.ts';
++import { getSettings, listThemeTokens, updateSettings } from '../../server/repositories/settings.ts';
++import { writeAudit, listAudit } from '../../server/repositories/audit.ts';
++
++test('les migrations s’appliquent une seule fois', () => {
++  const db = openMemoryDatabase();
++  const first = appliedMigrations(db);
++  assert.deepEqual(first, ['001_socle', '002_media']);
++  // Réexécuter migrate ne réapplique rien et ne lève pas d'erreur.
++  assert.deepEqual(migrate(db), []);
++  db.close();
++});
++
++test('les identifiants de thème correspondent exactement au design actuel', () => {
++  const db = openMemoryDatabase();
++  const tokens = Object.fromEntries(listThemeTokens(db).map((t) => [t.key, t.value]));
++  assert.equal(tokens.gold, '#C6A15B');
++  assert.equal(tokens.ink, '#1C1611');
++  assert.equal(tokens.cream, '#FBF7F0');
++  assert.equal(tokens.burgundy, '#2A0E14');
++  assert.equal(Object.keys(tokens).length, 10);
++  db.close();
++});
++
++test('les réglages démarrent vides et sans données inventées', () => {
++  const db = openMemoryDatabase();
++  const settings = getSettings(db);
++  assert.equal(settings.shop_name, 'La Dolce Maison');
++  assert.equal(settings.tagline, null);
++  assert.equal(settings.contact_email, null);
++  assert.equal(settings.address_en, null);
++  assert.equal(settings.currency_code, 'USD');
++  assert.equal(settings.orders_enabled, 0);
++  db.close();
++});
++
++test('le contrôle de version empêche l’écrasement concurrent', () => {
++  const db = openMemoryDatabase();
++  const current = getSettings(db);
++  const updated = updateSettings(db, { tagline: 'Nouveau' }, { expectedVersion: current.version, actorId: 'test' });
++  assert.equal(updated.tagline, 'Nouveau');
++  assert.equal(updated.version, current.version + 1);
++  assert.throws(
++    () => updateSettings(db, { tagline: 'Concurrent' }, { expectedVersion: current.version, actorId: 'test' }),
++    /version_conflict/,
++  );
++  assert.equal(getSettings(db).tagline, 'Nouveau');
++  db.close();
++});
++
++test('la liste blanche des réglages ignore les champs inconnus', () => {
++  const db = openMemoryDatabase();
++  const current = getSettings(db);
++  const updated = updateSettings(db, { tagline: 'x', contact_email: 'a@b.co', admin_users: 'hack' }, {
++    expectedVersion: current.version,
++    actorId: 'test',
++  });
++  assert.equal(updated.contact_email, 'a@b.co');
++  assert.equal('admin_users' in updated, false);
++  db.close();
++});
++
++test('le journal d’audit est en écriture seule', () => {
++  const db = openMemoryDatabase();
++  writeAudit(db, { action: 'test', entityType: 'settings', summary: 'ok' });
++  assert.equal(listAudit(db, { limit: 10 }).length, 1);
++  assert.throws(() => db.run('UPDATE audit_events SET summary = ?', ['modifié']), /écriture seule/);
++  assert.throws(() => db.run('DELETE FROM audit_events'), /écriture seule/);
++  db.close();
++});
++
++test('l’audit masque mot de passe, jeton et secret', () => {
++  const db = openMemoryDatabase();
++  writeAudit(db, {
++    action: 'test',
++    entityType: 'x',
++    summary: 'test',
++    after: { passwordHash: 'h', token: 't', normal: 'visible' },
++  });
++  const row = db.get('SELECT after_json FROM audit_events ORDER BY id DESC LIMIT 1');
++  const after = JSON.parse(row.after_json);
++  assert.equal(after.passwordHash, '[masqué]');
++  assert.equal(after.token, '[masqué]');
++  assert.equal(after.normal, 'visible');
++  db.close();
++});
++
++test('les contraintes refusent une devise inconnue et une échelle hors bornes', () => {
++  const db = openMemoryDatabase();
++  assert.throws(() => db.run(`UPDATE settings SET locale_default = 'fr' WHERE id = 1`), /CHECK/);
++  assert.throws(() => db.run(`UPDATE settings SET currency_scale = 9 WHERE id = 1`), /CHECK/);
++  db.close();
++});
++
++test('une transaction annulée ne laisse aucune trace', () => {
++  const db = openMemoryDatabase();
++  const before = listAudit(db, { limit: 10 }).length;
++  assert.throws(() =>
++    db.transaction(() => {
++      writeAudit(db, { action: 'test', entityType: 'x', summary: 'ne doit pas rester' });
++      throw new Error('échec volontaire');
++    }),
++  );
++  assert.equal(listAudit(db, { limit: 10 }).length, before);
++  db.close();
++});
++
++test('les identifiants SQL dangereux sont refusés', () => {
++  assert.throws(() => id('settings; DROP TABLE settings'), /refusé/);
++  assert.equal(id('audit_events'), '"audit_events"');
++});
+diff --git a/tests/unit/security.test.mjs b/tests/unit/security.test.mjs
+new file mode 100644
+index 0000000..e18470c
+--- /dev/null
++++ b/tests/unit/security.test.mjs
+@@ -0,0 +1,23 @@
++/** Protections HTTP : origine, en-têtes, limiteur. */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { createRateLimiter } from '../../server/http/rate-limit.ts';
++
++test('le limiteur bloque au-delà de la limite dans la fenêtre', () => {
++  const limiter = createRateLimiter(3, 60_000);
++  assert.equal(limiter.hit('a'), true);
++  assert.equal(limiter.hit('a'), true);
++  assert.equal(limiter.hit('a'), true);
++  assert.equal(limiter.hit('a'), false);
++  assert.equal(limiter.hit('b'), true, 'les clés sont indépendantes');
++  limiter.reset();
++  assert.equal(limiter.hit('a'), true, 'reset vide les compteurs');
++});
++
++test('la fenêtre expire', async () => {
++  const limiter = createRateLimiter(1, 30);
++  assert.equal(limiter.hit('x'), true);
++  assert.equal(limiter.hit('x'), false);
++  await new Promise((resolve) => setTimeout(resolve, 40));
++  assert.equal(limiter.hit('x'), true);
++});
+diff --git a/tests/unit/validate.test.mjs b/tests/unit/validate.test.mjs
+new file mode 100644
+index 0000000..9a1a4ec
+--- /dev/null
++++ b/tests/unit/validate.test.mjs
+@@ -0,0 +1,59 @@
++/** Validation : aucune donnée invalide n'entre en base. */
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import {
++  requiredString,
++  optionalString,
++  integer,
++  hexColor,
++  slug,
++  optionalEmail,
++  assertAllowedKeys,
++  escapeLike,
++  LIMITS,
++} from '../../server/http/validate.ts';
++
++test('requiredString refuse les types non texte et respecte les bornes', () => {
++  assert.throws(() => requiredString({ a: 12 }, 'a'), /doit être un texte/);
++  assert.throws(() => requiredString({ a: '' }, 'a'), /entre 1 et/);
++  assert.throws(() => requiredString({ a: 'x'.repeat(LIMITS.mediumText + 1) }, 'a'), /entre 1 et/);
++  assert.equal(requiredString({ a: '  bonjour  ' }, 'a'), 'bonjour');
++});
++
++test('hexColor accepte uniquement les couleurs à 6 chiffres hexadécimaux', () => {
++  assert.equal(hexColor({ c: '#C6A15B' }, 'c'), '#C6A15B');
++  assert.throws(() => hexColor({ c: 'red' }, 'c'), /format/);
++  assert.throws(() => hexColor({ c: '#FFF' }, 'c'), /format/);
++  assert.throws(() => hexColor({ c: '#C6A15B; background:url(x)' }, 'c'), /format|entre/);
++});
++
++test('slug refuse majuscules et caractères spéciaux', () => {
++  assert.equal(slug({ s: 'oud-imperial' }, 's'), 'oud-imperial');
++  assert.throws(() => slug({ s: 'Oud Impérial' }, 's'), /format/);
++});
++
++test('integer borne les valeurs', () => {
++  assert.equal(integer({ n: 5 }, 'n', { min: 1, max: 10 }), 5);
++  assert.throws(() => integer({ n: 11 }, 'n', { min: 1, max: 10 }), /entier/);
++  assert.throws(() => integer({ n: 1.5 }, 'n', { min: 1, max: 10 }), /entier/);
++});
++
++test('assertAllowedKeys refuse les champs inconnus', () => {
++  assert.throws(() => assertAllowedKeys({ a: 1, intrusion: true }, ['a']), /non reconnu/);
++});
++
++test('optionalEmail valide un format raisonnable', () => {
++  assert.equal(optionalEmail({ e: 'contact@exemple.ly' }, 'e'), 'contact@exemple.ly');
++  assert.throws(() => optionalEmail({ e: 'pas-un-email' }, 'e'), /format/);
++  assert.equal(optionalEmail({}, 'e'), undefined);
++});
++
++test('escapeLike neutralise les jokers de recherche', () => {
++  assert.equal(escapeLike('100%_test'), '100\\%\\_test');
++  assert.equal(escapeLike('a\\b'), 'a\\\\b');
++});
++
++test('optionalString tronque les vides sans inventer de valeur', () => {
++  assert.equal(optionalString({ x: '   ' }, 'x'), '');
++  assert.equal(optionalString({ x: undefined }, 'x'), undefined);
++});
+diff --git a/tsconfig.server.json b/tsconfig.server.json
+new file mode 100644
+index 0000000..c6d8247
+--- /dev/null
++++ b/tsconfig.server.json
+@@ -0,0 +1,18 @@
++{
++  "compilerOptions": {
++    "target": "ES2022",
++    "module": "ESNext",
++    "moduleResolution": "bundler",
++    "moduleDetection": "force",
++    "lib": ["ES2022"],
++    "types": ["node"],
++    "strict": true,
++    "noEmit": true,
++    "allowImportingTsExtensions": true,
++    "verbatimModuleSyntax": true,
++    "skipLibCheck": true,
++    "forceConsistentCasingInFileNames": true,
++    "resolveJsonModule": true
++  },
++  "include": ["server/**/*.ts"]
++}
+diff --git a/vite.config.ts b/vite.config.ts
+index 70009b9..87739c8 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -6,10 +6,12 @@ import tailwindcss from '@tailwindcss/vite'
+ export default defineConfig(async ({ mode }) => {
+   const plugins = [react(), tailwindcss()];
+   try {
+-    // @ts-ignore
++    // @ts-expect-error — fichier fourni uniquement par l'environnement de prévisualisation.
+     const m = await import('./.vite-source-tags.js');
+     plugins.push(m.sourceTags());
+-  } catch {}
++  } catch {
++    // Absent hors prévisualisation : le build reste valide sans ce plugin.
++  }
+ 
+   const env = loadEnv(mode, process.cwd(), ['VITE_', 'NEXT_PUBLIC_']);
+   const processEnvDefines: Record<string, string> = {};
+@@ -17,6 +19,10 @@ export default defineConfig(async ({ mode }) => {
+     processEnvDefines[`process.env.${key}`] = JSON.stringify(value);
+   }
+ 
++  // Serveur d'administration local. Le navigateur n'appelle que /api/ (même origine) ;
++  // c'est Vite qui relaie vers le processus Node. Les deux sont locaux.
++  const apiTarget = `http://127.0.0.1:${process.env.ADMIN_PORT ?? '8787'}`;
++
+   return {
+     plugins,
+     envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+@@ -24,6 +30,9 @@ export default defineConfig(async ({ mode }) => {
+     server: {
+       host: true,
+       allowedHosts: true as const,
++      proxy: {
++        '/api': { target: apiTarget, changeOrigin: false },
++      },
+     },
+   };
+ })

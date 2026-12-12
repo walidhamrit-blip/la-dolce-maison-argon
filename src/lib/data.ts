@@ -95,6 +95,9 @@ export const T: Record<string, {en:string; ar:string}> = {
   checkout:{en:'Checkout', ar:'إتمام الشراء'},
   orderDone:{en:'Shukran! Your order is confirmed. A confirmation letter is on its way.', ar:'شكراً! تم تأكيد طلبكم. رسالة تأكيد في طريقها إليكم.'},
   close:{en:'Close', ar:'إغلاق'},
+  orderUnavailable:{en:'Online ordering is not active yet. Your cart stays on this device.', ar:'الطلب عبر الإنترنت غير مفعّل بعد. ستبقى سلتكم على هذا الجهاز.'},
+  newsletterUnavailable:{en:'Newsletter signup will open soon.', ar:'سيُفتح الاشتراك في الرسائل قريباً.'},
+  bookingUnavailable:{en:'Online booking is coming soon.', ar:'الحجز عبر الإنترنت قريباً.'},
   size50:{en:'50 ml', ar:'٥٠ مل'}, size100:{en:'100 ml', ar:'١٠٠ مل'},
   intensity:{en:'Intensity', ar:'التركيز'},
 };
