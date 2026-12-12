@@ -25,3 +25,30 @@ body { font-family: 'Jost', sans-serif; background: #FBF7F0; color: #1C1611; ove
 @keyframes pulse-ring { 0% { transform: scale(0.9); opacity: .7; } 100% { transform: scale(1.8); opacity: 0; } }
 .grain::after { content:""; position:absolute; inset:0; pointer-events:none; opacity:.06; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 input,select,textarea { outline: none; }
+
+/* Palette sombre limitée aux surfaces claires : les scènes photo, dorées et
+   déjà sombres gardent leurs couleurs et leurs animations d'origine. */
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="dark"] body,
+.theme-page[data-theme="dark"] { background-color: #181411; color: #f6ecdd; }
+.theme-page[data-theme="dark"] .theme-surface { color: #f6ecdd; }
+.theme-page[data-theme="dark"] .theme-header { background-color: rgb(31 25 21 / 0.94); border-color: rgb(238 219 191 / 0.18); }
+.theme-hero-image { transition: filter 250ms ease; }
+.theme-page[data-theme="dark"] .theme-hero-image { filter: brightness(0.72); }
+.theme-page[data-theme="dark"] .theme-panel { background-color: #241d18; }
+.theme-page[data-theme="dark"] .theme-quiz { background-image: linear-gradient(to bottom, #30241c, #181411); }
+.theme-page[data-theme="dark"] .theme-surface :is([class~="bg-white"], [class~="bg-white/50"], [class~="bg-white/60"], [class~="bg-white/90"], [class~="bg-white/95"]) { background-color: #352a23; }
+.theme-page[data-theme="dark"] .theme-surface [class~="bg-[#1C1611]"] { background-color: #735428; }
+.theme-page[data-theme="dark"] .theme-surface [class~="bg-[#1C1611]/50"] { background-color: #62513e; }
+.theme-page[data-theme="dark"] .theme-surface :is([class~="bg-black/5"], [class~="bg-black/10"], [class~="bg-black/20"]) { background-color: rgb(238 219 191 / 0.20); }
+.theme-page[data-theme="dark"] .theme-surface :is([class~="text-black/25"], [class~="text-black/35"], [class~="text-black/40"], [class~="text-black/45"], [class~="text-black/50"], [class~="text-black/55"], [class~="text-black/60"], [class~="text-black/65"], [class~="text-black/70"]) { color: #d7c8b6; }
+.theme-page[data-theme="dark"] .theme-surface [class~="text-[#B9975B]"] { color: #e0be7d; }
+.theme-page[data-theme="dark"] .theme-surface [class~="text-[#9A5B43]"] { color: #f0c19c; }
+.theme-page[data-theme="dark"] .theme-surface [class*="border-black/"],
+.theme-page[data-theme="dark"] .theme-surface [class~="border-[#1C1611]/20"] { border-color: rgb(238 219 191 / 0.24); }
+.theme-page[data-theme="dark"] .theme-surface [class~="border-[#FBF7F0]"] { border-color: #181411; }
+.theme-page[data-theme="dark"] .theme-surface input::placeholder { color: #c3b4a1; opacity: 1; }
+.theme-page[data-theme="dark"] .theme-quiz button[class~="hover:bg-[#FBF7F0]"]:hover { background-color: #4b392b; }
+html[data-theme="dark"] ::-webkit-scrollbar-track { background: #241d18; }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb { border-color: #241d18; }
+.theme-toggle:focus-visible { outline: 2px solid #c6a15b; outline-offset: 2px; }

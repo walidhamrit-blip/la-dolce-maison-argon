@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform, useSpring, AnimatePresence } from 'framer-motion';
-import { ShoppingBag, Heart, Search, X, Plus, Minus, Trash2, Star, ArrowRight, ArrowLeft, ChevronDown, MapPin, Sparkles, Leaf, FlaskConical, Gift, Check, Globe, Menu, Play } from 'lucide-react';
+import { ShoppingBag, Heart, Search, X, Plus, Minus, Trash2, Star, ArrowRight, ArrowLeft, ChevronDown, MapPin, Sparkles, Leaf, FlaskConical, Gift, Check, Globe, Menu, Play, Sun, Moon } from 'lucide-react';
 import { COLLECTIONS, TESTIMONIALS, T, type Lang } from './lib/data';
 import { catalogSource } from './lib/catalog/demo-source';
 import { filterDemoProducts, toDemoView, type DemoViewProduct } from './lib/catalog/demo-view';
 import type { CatalogLoadState, Category } from './lib/catalog/model';
+import { getInitialTheme, saveTheme, type Theme } from './lib/theme';
 
 type CartItem = { id: string; size: '50' | '100'; qty: number };
 const priceFor = (p: DemoViewProduct, size: '50'|'100') => size === '50' ? p.demoPrice50 : p.price;
@@ -28,6 +29,7 @@ export function QuizUnavailable({message, retryLabel, onRetry}:{message:string; 
 
 export default function App(){
   const [lang, setLang] = useState<Lang>('en');
+  const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const ar = lang === 'ar';
   const t = (k:string) => T[k]?.[lang] || k;
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -65,6 +67,7 @@ export default function App(){
     return () => { active = false; };
   }, []);
   useEffect(()=>{ document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr'; },[ar]);
+  useLayoutEffect(()=>{ document.documentElement.dataset.theme = theme; },[theme]);
   useEffect(()=>{ const id=setInterval(()=>setTesti(i=>(i+1)%TESTIMONIALS.length),5200); return ()=>clearInterval(id); },[]);
   useEffect(()=>{ if(!toast) return; const id=setTimeout(()=>setToast(''),2800); return ()=>clearTimeout(id); },[toast]);
 
@@ -72,6 +75,7 @@ export default function App(){
   const cartCount = cart.reduce((s,c)=>s+c.qty,0);
   const subtotal = cart.reduce((s,c)=>{ const p=PRODUCTS.find(x=>x.id===c.id); return s+(p?priceFor(p,c.size)*c.qty:0); },0);
 
+  const toggleTheme=()=>{ const next = theme === 'dark' ? 'light' : 'dark'; setTheme(next); saveTheme(next); };
   const showToast=(msg:string)=>setToast(msg);
   const addToCart=(id:string,size:'50'|'100'='100')=>{
     const product = PRODUCTS.find(item => item.id === id);
@@ -127,7 +131,7 @@ export default function App(){
   const Arrow = ar ? ArrowLeft : ArrowRight;
 
   return (
-    <div className="min-h-screen bg-[#FBF7F0] text-[#1C1611] overflow-x-clip" dir={ar?'rtl':'ltr'}>
+    <div className="theme-page min-h-screen bg-[#FBF7F0] text-[#1C1611] overflow-x-clip" data-theme={theme} dir={ar?'rtl':'ltr'}>
       <motion.div style={{scaleX:progScale}} className="fixed top-0 inset-x-0 h-[3px] bg-[#C6A15B] origin-left rtl:origin-right z-[80]" />
 
       {/* Announcement */}
@@ -136,23 +140,24 @@ export default function App(){
       </div>
 
       {/* Nav */}
-      <header className="sticky top-0 z-[70] backdrop-blur-xl bg-[#FBF7F0]/85 border-b border-[#1C1611]/10">
+      <header className="theme-surface theme-header sticky top-0 z-[70] backdrop-blur-xl bg-[#FBF7F0]/85 border-b border-[#1C1611]/10">
         <div className="max-w-7xl mx-auto px-2 sm:px-4 md:px-8 h-[68px] flex items-center justify-between gap-1 sm:gap-3">
           <button className="xl:hidden p-2 shrink-0" onClick={()=>setMenu(!menu)} aria-label="menu">{menu?<X size={22}/>:<Menu size={22}/>}</button>
-          <nav className="hidden xl:flex items-center gap-7 text-[13px] tracking-[0.14em] uppercase font-medium flex-1">
+          <nav className="hidden xl:flex items-center gap-3 2xl:gap-7 text-[13px] tracking-[0.14em] uppercase font-medium flex-1 whitespace-nowrap">
             {navLinks.slice(0,3).map(l=><a key={l.href} href={l.href} className="hover:text-[#B9975B] transition-colors">{l.label}</a>)}
           </nav>
           <a href="#top" className="text-center min-w-0 flex-1 sm:flex-none sm:shrink-0">
-            <div dir="ltr" className="font-display text-[clamp(0.6875rem,3.5vw,1rem)] sm:text-[22px] md:text-[26px] leading-none tracking-[0.08em] sm:tracking-[0.18em] font-semibold"><span className="whitespace-nowrap">LA DOLCE</span>{' '}<span className="block sm:inline italic text-[#B9975B]">MAISON</span></div>
-            <div className="text-[7px] leading-tight tracking-[0.04em] sm:text-[9px] sm:tracking-[0.42em] uppercase text-[#B9975B] mt-1">{t('tagline')}</div>
+            <div dir="ltr" className="font-display text-[clamp(0.6875rem,3.5vw,1rem)] sm:text-[22px] md:text-[26px] xl:text-[22px] 2xl:text-[26px] leading-none tracking-[0.08em] sm:tracking-[0.18em] xl:tracking-[0.1em] 2xl:tracking-[0.18em] font-semibold"><span className="whitespace-nowrap">LA DOLCE</span>{' '}<span className="block sm:inline italic text-[#B9975B]">MAISON</span></div>
+            <div className="text-[7px] max-sm:text-[5px] max-sm:tracking-normal max-sm:whitespace-nowrap leading-tight tracking-[0.04em] sm:text-[9px] sm:tracking-[0.42em] uppercase text-[#B9975B] mt-1">{t('tagline')}</div>
           </a>
           <div className="flex items-center gap-0 sm:gap-1 md:gap-3 flex-none sm:flex-1 justify-end">
-            <nav className="hidden xl:flex items-center gap-7 text-[13px] tracking-[0.14em] uppercase font-medium me-3">
+            <nav className="hidden xl:flex items-center gap-3 2xl:gap-7 text-[13px] tracking-[0.14em] uppercase font-medium me-1 2xl:me-3 whitespace-nowrap">
               {navLinks.slice(3).map(l=><a key={l.href} href={l.href} className="hover:text-[#B9975B] transition-colors">{l.label}</a>)}
             </nav>
-            <button onClick={()=>setLang(ar?'en':'ar')} className="flex items-center gap-1.5 border border-[#1C1611]/20 hover:border-[#B9975B] rounded-full px-2 sm:px-3 py-1.5 text-xs font-semibold transition-colors shrink-0" aria-label="Language">
+            <button onClick={()=>setLang(ar?'en':'ar')} className="flex items-center gap-1.5 max-sm:gap-1 border border-[#1C1611]/20 hover:border-[#B9975B] rounded-full px-2 max-sm:px-1 sm:px-3 py-1.5 text-xs max-sm:text-[10px] font-semibold transition-colors shrink-0" aria-label="Language">
               <Globe size={14} className="text-[#B9975B]"/> {ar?'EN':'عربي'}
             </button>
+            <button type="button" onClick={toggleTheme} aria-label={ar?'تبديل المظهر الداكن':'Toggle dark theme'} aria-pressed={theme==='dark'} title={theme==='dark' ? (ar?'المظهر الفاتح':'Light theme') : (ar?'المظهر الداكن':'Dark theme')} className="theme-toggle w-9 h-10 grid place-items-center shrink-0 rounded-full hover:text-[#B9975B] transition-colors">{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button>
             <button className="relative p-2 max-sm:w-10 max-sm:h-10 max-sm:grid max-sm:place-items-center shrink-0 hover:text-[#B9975B]" aria-label="wishlist" onClick={()=>showToast(ar?`لديكم ${wish.size} عطر في المفضلة`:`${wish.size} scent(s) in your wishlist`)}><Heart size={20} className={wish.size?'fill-[#B9975B] text-[#B9975B]':''}/>{wish.size>0&&<span className="absolute top-0 end-0 bg-[#B9975B] text-white text-[10px] w-4 h-4 rounded-full grid place-items-center">{wish.size}</span>}</button>
             <button className="relative p-2 max-sm:w-10 max-sm:h-10 max-sm:grid max-sm:place-items-center shrink-0 hover:text-[#B9975B]" aria-label="cart" onClick={()=>setCartOpen(true)}><ShoppingBag size={20}/>{cartCount>0&&<span className="absolute top-0 end-0 bg-[#1C1611] text-white text-[10px] w-4 h-4 rounded-full grid place-items-center">{cartCount}</span>}</button>
           </div>
@@ -163,7 +168,7 @@ export default function App(){
       {/* HERO — cinematic parallax */}
       <section id="top" ref={heroRef} className="relative min-h-[100svh] overflow-hidden grain bg-[#2A0E14] text-white">
         <motion.div style={{y:heroBgY, scale:heroBgScale}} className="absolute inset-x-0 -top-[15%] -bottom-[15%]">
-          <img src="/images/hero-door.jpg" alt="La Dolce Maison perfume" width={1024} height={1536} loading="eager" fetchPriority="high" className="w-full h-full object-cover object-[72%_center]"/>
+          <img src="/images/hero-door.jpg" alt="La Dolce Maison perfume" width={1024} height={1536} loading="eager" fetchPriority="high" className="theme-hero-image w-full h-full object-cover object-[72%_center]"/>
           <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/10 to-[#2A0E14]/85"/>
           <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/10 to-transparent rtl:bg-gradient-to-l"/>
         </motion.div>
@@ -171,7 +176,7 @@ export default function App(){
           <motion.div initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} transition={{delay:0.2,duration:0.8}} className="flex items-center gap-3 text-[#E9D9B8] text-[11px] md:text-xs tracking-[0.38em] uppercase">
             <span className="w-10 h-px bg-[#C6A15B]"/> {t('heroKicker')}
           </motion.div>
-          <h1 className={`font-display mt-6 ${ar ? 'leading-[1.45] text-[16vw] sm:text-[13vw] lg:text-[132px]' : 'leading-[0.9] text-[19vw] sm:text-[15vw] lg:text-[150px]'}`}>
+          <h1 className={`font-display mt-6 ${ar ? 'self-center text-center leading-[1.45] text-[16vw] sm:text-[13vw] lg:text-[132px]' : 'leading-[0.9] text-[19vw] sm:text-[15vw] lg:text-[150px]'}`}>
             <span className="block overflow-hidden"><motion.span initial={{y:'115%'}} animate={{y:0}} transition={{delay:0.35,duration:1,ease:[0.22,1,0.36,1]}} className={`block ${ar ? 'pt-[0.14em] pb-[0.3em]' : ''}`}>{t('heroTitle1')}</motion.span></span>
             <span className="block overflow-hidden"><motion.span initial={{y:'115%'}} animate={{y:0}} transition={{delay:0.5,duration:1,ease:[0.22,1,0.36,1]}} className={`block italic text-shimmer ${ar ? 'pt-[0.12em] pb-[0.34em]' : 'pb-2'}`}>{t('heroTitle2')}</motion.span></span>
           </h1>
@@ -203,7 +208,7 @@ export default function App(){
       {/* COLLECTIONS — horizontal cinematic scroll */}
       <section id="collections" ref={horizRef} style={{height:`calc(100svh + ${horizRange}px)`}} className="relative bg-[#1C1611] text-[#FBF7F0]" dir="ltr">
         <div className="sticky top-0 h-svh overflow-hidden flex flex-col justify-center">
-          <div className="max-w-7xl mx-auto w-full px-5 md:px-10 pt-6 md:pt-10 flex flex-wrap items-end justify-between gap-3 md:gap-4">
+          <div dir={ar?'rtl':'ltr'} className="max-w-7xl mx-auto w-full px-5 md:px-10 pt-6 md:pt-10 flex flex-wrap items-end justify-between gap-3 md:gap-4">
             <div dir={ar?'rtl':'ltr'}><p className="text-[#C6A15B] tracking-[0.35em] text-xs uppercase">{t('collectionsKicker')}</p><h2 className="font-display text-3xl sm:text-4xl md:text-5xl mt-2 md:mt-3">{t('collectionsTitle')}</h2></div>
             <p className="max-w-sm text-white/60 text-sm leading-relaxed hidden sm:block" dir={ar?'rtl':'ltr'}>{t('collectionsSub')}</p>
           </div>
@@ -234,7 +239,7 @@ export default function App(){
       </section>
 
       {/* SHOP */}
-      <section id="boutique" className="max-w-7xl mx-auto px-5 md:px-10 py-24 md:py-32">
+      <section id="boutique" className="theme-surface max-w-7xl mx-auto px-5 md:px-10 py-24 md:py-32">
         <Reveal><p className="text-[#B9975B] tracking-[0.35em] text-xs uppercase text-center">{t('shopKicker')}</p><h2 className="font-display text-5xl md:text-7xl text-center mt-4">{t('shopTitle')}</h2><p className="text-center text-black/60 max-w-2xl mx-auto mt-5 leading-relaxed">{t('shopSub')}</p></Reveal>
         <div className="mt-12 flex flex-col md:flex-row md:items-center gap-4 justify-between">
           <div className="flex flex-wrap gap-2 justify-center">
@@ -304,7 +309,7 @@ export default function App(){
       </section>
 
       {/* MAISON — parallax story */}
-      <section id="maison" ref={storyRef} className="max-w-7xl mx-auto px-5 md:px-10 py-24 md:py-36 overflow-hidden">
+      <section id="maison" ref={storyRef} className="theme-surface max-w-7xl mx-auto px-5 md:px-10 py-24 md:py-36 overflow-hidden">
         <div className="grid lg:grid-cols-2 gap-14 items-center">
           <div className="relative h-[520px] hidden md:block">
             <motion.div style={{y:storyY1}} className="absolute start-0 top-0 w-[62%] h-[78%] rounded-[28px] overflow-hidden shadow-2xl"><motion.img style={{scale:storyImgScale}} src="/images/story-woman.jpg" alt="Maison" width={434} height={650} loading="lazy" className="w-full h-full object-cover"/></motion.div>
@@ -323,7 +328,7 @@ export default function App(){
       </section>
 
       {/* QUIZ */}
-      <section className="bg-gradient-to-b from-[#EFE6D6] to-[#FBF7F0] py-24">
+      <section className="theme-surface theme-quiz bg-gradient-to-b from-[#EFE6D6] to-[#FBF7F0] py-24">
         <div className="max-w-3xl mx-auto px-5 text-center">
           <Reveal><p className="text-[#B9975B] tracking-[0.35em] text-xs uppercase">{t('quizKicker')}</p><h2 className="font-display text-5xl md:text-6xl mt-4">{t('quizTitle')}</h2><p className="text-black/55 mt-4">{t('quizSub')}</p></Reveal>
           <div className="bg-white rounded-[28px] shadow-xl shadow-black/5 border border-black/5 p-7 md:p-10 mt-10 text-start relative overflow-hidden">
@@ -357,7 +362,7 @@ export default function App(){
       </section>
 
       {/* Testimonials */}
-      <section className="max-w-4xl mx-auto px-5 py-20 text-center">
+      <section className="theme-surface max-w-4xl mx-auto px-5 py-20 text-center">
         <div className="flex justify-center gap-1">{[1,2,3,4,5].map(s=><Star key={s} size={18} className="fill-[#C6A15B] text-[#C6A15B]"/>)}</div>
         <div className="min-h-[190px] flex items-center justify-center mt-6">
           <AnimatePresence mode="wait"><motion.figure key={testi} initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-16}} transition={{duration:0.6}}>
@@ -387,7 +392,7 @@ export default function App(){
       </section>
 
       {/* Newsletter */}
-      <section className="max-w-3xl mx-auto px-5 py-24 text-center">
+      <section className="theme-surface max-w-3xl mx-auto px-5 py-24 text-center">
         <Reveal><Sparkles className="mx-auto text-[#B9975B]" size={28}/><h2 className="font-display text-5xl mt-5">{t('newsletterTitle')}</h2><p className="text-black/55 mt-4 leading-relaxed">{t('newsletterSub')}</p></Reveal>
         <p className="mt-8 text-sm text-black/60">{ar?'الاشتراك غير متاح حالياً.':'Newsletter subscriptions are currently unavailable.'}</p>
       </section>
@@ -410,7 +415,7 @@ export default function App(){
       {/* Quick view modal */}
       <AnimatePresence>{quick&&(
         <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm grid place-items-center p-4" onClick={()=>setQuick(null)}>
-          <motion.div initial={{opacity:0,y:40,scale:0.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:30,scale:0.96}} transition={{duration:0.45,ease:[0.22,1,0.36,1]}} onClick={e=>e.stopPropagation()} className="bg-[#FBF7F0] w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-[28px] grid md:grid-cols-2 relative shadow-2xl">
+          <motion.div initial={{opacity:0,y:40,scale:0.96}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:30,scale:0.96}} transition={{duration:0.45,ease:[0.22,1,0.36,1]}} onClick={e=>e.stopPropagation()} className="theme-surface theme-panel bg-[#FBF7F0] w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-[28px] grid md:grid-cols-2 relative shadow-2xl">
             <button onClick={()=>setQuick(null)} className="absolute top-4 end-4 z-10 w-10 h-10 rounded-full bg-white shadow grid place-items-center hover:rotate-90 transition-transform" aria-label={t('close')}><X size={19}/></button>
             <div className="relative h-72 md:h-auto"><img src={quick.img} alt={quick.name[lang]} className="absolute inset-0 w-full h-full object-cover md:rounded-s-[28px]"/>{quick.badge&&<span className="absolute top-4 start-4 bg-[#C6A15B] text-white text-[11px] font-bold tracking-wider uppercase px-3 py-1.5 rounded-full">{quick.badge[lang]}</span>}</div>
             <div className="p-7 md:p-9">
@@ -439,7 +444,7 @@ export default function App(){
       {/* Cart drawer */}
       <AnimatePresence>{cartOpen&&(<>
         <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[85] bg-black/60 backdrop-blur-sm" onClick={()=>setCartOpen(false)}/>
-        <motion.aside initial={{x: ar?-420:420}} animate={{x:0}} exit={{x: ar?-420:420}} transition={{type:'spring',stiffness:300,damping:32}} className="fixed top-0 bottom-0 z-[86] w-full max-w-[420px] overflow-y-auto overscroll-contain bg-[#FBF7F0] shadow-2xl flex flex-col" style={{insetInlineEnd:0}}>
+        <motion.aside initial={{x: ar?-420:420}} animate={{x:0}} exit={{x: ar?-420:420}} transition={{type:'spring',stiffness:300,damping:32}} className="fixed top-0 bottom-0 z-[86] w-full max-w-[420px] overflow-y-auto overscroll-contain theme-surface theme-panel bg-[#FBF7F0] shadow-2xl flex flex-col" style={{insetInlineEnd:0}}>
           <div className="flex items-center justify-between p-6 border-b border-black/10"><h3 className="font-display text-3xl">{t('yourCart')} <span className="text-base text-[#B9975B]">({cartCount})</span></h3><button onClick={()=>setCartOpen(false)} className="w-9 h-9 rounded-full border border-black/15 grid place-items-center hover:rotate-90 transition-transform" aria-label={t('close')}><X size={18}/></button></div>
           {cart.length===0 ? <div className="flex-1 grid place-items-center p-8 text-center"><div><ShoppingBag size={44} className="mx-auto text-black/25"/><p className="text-black/50 mt-4">{t('emptyCart')}</p><a href="#boutique" onClick={()=>setCartOpen(false)} className="inline-block mt-6 bg-[#C6A15B] text-white px-6 py-3 rounded-full text-sm font-semibold">{t('heroCta')}</a></div></div>
           : <>
