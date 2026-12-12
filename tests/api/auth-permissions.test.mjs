@@ -45,11 +45,11 @@ function makeClient(base) {
 
 /** Crée un administrateur enrôlé (TOTP confirmé) et renvoie son secret Base32. */
 async function makeAdmin(app, { email, password = PASSWORD, roles = ['owner'] }) {
-  const admin = createAdmin(app.app.db, { email, displayName: email, passwordHash: await hashPassword(password) }, roles);
+  const admin = await createAdmin(app.app.db, { email, displayName: email, passwordHash: await hashPassword(password) }, roles);
   const secret = createSecret().base32;
-  saveTotpSecret(app.app.db, admin.id, secret, app.app.config.appSecret);
-  app.app.db.run(`UPDATE admin_totp SET confirmed_at = ? WHERE admin_id = ?`, [new Date().toISOString(), admin.id]);
-  app.app.db.run(`UPDATE admin_users SET totp_enrolled_at = ? WHERE id = ?`, [new Date().toISOString(), admin.id]);
+  await saveTotpSecret(app.app.db, admin.id, secret, app.app.config.appSecret);
+  await app.app.db.run(`UPDATE admin_totp SET confirmed_at = ? WHERE admin_id = ?`, [new Date().toISOString(), admin.id]);
+  await app.app.db.run(`UPDATE admin_users SET totp_enrolled_at = ? WHERE id = ?`, [new Date().toISOString(), admin.id]);
   return { admin, secret };
 }
 
@@ -174,7 +174,7 @@ test('les codes de secours sont stockés hachés', async () => {
   const { app, client } = await ownerApp();
   try {
     const codes = await client.request('/api/admin/security/recovery-codes', { method: 'POST' });
-    const stored = JSON.stringify(app.app.db.query('SELECT * FROM admin_recovery_codes'));
+    const stored = JSON.stringify(await app.app.db.query('SELECT * FROM admin_recovery_codes'));
     for (const code of codes.json.codes) {
       assert.equal(stored.includes(code), false, 'un code de secours en clair a été trouvé en base');
     }
@@ -190,7 +190,7 @@ test('révoquer une autre session la déconnecte réellement', async () => {
     await other.request('/api/auth/login', { method: 'POST', body: { email: 'proprietaire@exemple.ly', password: PASSWORD } });
     // Le pointeur anti-rejeu est avancé pour simuler une connexion quelques
     // secondes plus tard (une seconde connexion ne peut pas rejouer un code).
-    app.app.db.run(`UPDATE admin_totp SET last_step = last_step - 2`);
+    await app.app.db.run(`UPDATE admin_totp SET last_step = last_step - 2`);
     const res = await other.request('/api/auth/totp', { method: 'POST', body: { code: currentCode(secret) } });
     assert.equal(res.status, 201, JSON.stringify(res.json));
 

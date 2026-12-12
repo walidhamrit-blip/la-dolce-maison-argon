@@ -1,0 +1,18 @@
+{
+  "//": "Verification TypeScript EXPLICITE du Worker Cloudflare. tsconfig.server.json ne couvre que server/**/*.ts : sans ce fichier, worker/ n'etait compile par aucune commande.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "lib": ["ES2022"],
+    "types": ["@cloudflare/workers-types"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["worker/**/*.ts", "server/db/contract.ts", "server/db/sql-split.ts"]
+}

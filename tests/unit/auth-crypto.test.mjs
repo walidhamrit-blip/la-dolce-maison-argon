@@ -29,7 +29,7 @@ test('la vérification factice ne révèle rien et fonctionne', async () => {
   await assert.doesNotReject(() => verifyAgainstDummy('n-importe-quoi'));
 });
 
-test('la politique de mot de passe refuse les cas faibles', () => {
+test('la politique de mot de passe refuse les cas faibles', async () => {
   assert.equal(checkPasswordPolicy('court').ok, false);
   assert.equal(checkPasswordPolicy('123456789012').ok, false, 'mot de passe courant');
   assert.equal(checkPasswordPolicy('aaaaaaaaaaaaaa').ok, false, 'caractère répété');
@@ -38,15 +38,15 @@ test('la politique de mot de passe refuse les cas faibles', () => {
   assert.equal(checkPasswordPolicy('Oud-Damas-2016!x').ok, true);
 });
 
-test('le secret TOTP est chiffré et le déchiffrement est authentifié', () => {
+test('le secret TOTP est chiffré et le déchiffrement est authentifié', async () => {
   const sealed = sealSecret(RFC_SECRET, TEST_SECRET);
   assert.notEqual(sealed.cipher, RFC_SECRET);
   assert.equal(openSecret(sealed, TEST_SECRET), RFC_SECRET);
-  assert.throws(() => openSecret(sealed, 'un-autre-secret-de-32-caracteres-minimum'), /unable to authenticate|bad decrypt/i);
-  assert.throws(() => openSecret({ ...sealed, tag: sealed.tag.slice(0, -2) + 'AA' }, TEST_SECRET));
+  await assert.rejects(async () => openSecret(sealed, 'un-autre-secret-de-32-caracteres-minimum'), /unable to authenticate|bad decrypt/i);
+  await assert.rejects(async () => openSecret({ ...sealed, tag: sealed.tag.slice(0, -2) + 'AA' }, TEST_SECRET));
 });
 
-test('TOTP conforme aux vecteurs RFC 6238', () => {
+test('TOTP conforme aux vecteurs RFC 6238', async () => {
   const now = 59_000;
   const result = verifyTotp(RFC_SECRET, 'test', '287082', 0, now);
   assert.equal(result.ok, true, 'T=59s doit donner 287082');
@@ -55,7 +55,7 @@ test('TOTP conforme aux vecteurs RFC 6238', () => {
   assert.equal(verifyTotp(RFC_SECRET, 'test', '28708', 0, now).reason, 'format');
 });
 
-test('le rejeu d’un code déjà consommé est refusé', () => {
+test('le rejeu d’un code déjà consommé est refusé', async () => {
   const now = 59_000;
   const first = verifyTotp(RFC_SECRET, 'test', '287082', 0, now);
   assert.equal(first.ok, true);
@@ -64,7 +64,7 @@ test('le rejeu d’un code déjà consommé est refusé', () => {
   assert.equal(replay.reason, 'replay');
 });
 
-test('la fenêtre tolère un décalage de ±1 pas', () => {
+test('la fenêtre tolère un décalage de ±1 pas', async () => {
   // Code de T=59s présenté à T=89s (un pas plus tard) : accepté.
   assert.equal(verifyTotp(RFC_SECRET, 'test', '287082', 0, 89_000).ok, true);
   // Code de T=59s présenté à T=149s (trois pas plus tard) : refusé.
@@ -82,7 +82,7 @@ test('l’URI otpauth et le QR code sont générés localement', async () => {
   assert.ok(qr.length > 1000, 'le QR doit contenir une image réelle');
 });
 
-test('les codes de secours sont uniques et lisibles', () => {
+test('les codes de secours sont uniques et lisibles', async () => {
   const codes = generateRecoveryCodes(10);
   assert.equal(codes.length, 10);
   assert.equal(new Set(codes).size, 10);

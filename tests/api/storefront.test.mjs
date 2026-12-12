@@ -10,8 +10,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('../../', import.meta.url).pathname;
+// Correctif Windows : `URL.pathname` produit `/C:/...`, inutilisable par
+// `spawn` sous Windows. `fileURLToPath` rend un chemin natif sur chaque OS.
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 let vite;
 let api;
 let vitePort;

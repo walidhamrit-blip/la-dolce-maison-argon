@@ -3,7 +3,7 @@
  * Principe : toute route doit déclarer une permission ; une route sans
  * déclaration est refusée, jamais ouverte (refus par défaut).
  */
-import type { Db } from '../db.ts';
+import type { Db } from '../db/contract.ts';
 import { HttpError } from '../config.ts';
 import { permissionsFor, rolesFor, findById } from '../repositories/admin.ts';
 import { resolveSession } from './sessions.ts';
@@ -41,11 +41,11 @@ export function readCookie(req: IncomingMessage, name: string): string | undefin
  * Authentifie une requête : session `active` + administrateur actif.
  * Lève 401 si le second facteur n'a pas été validé, ou si la session a expiré.
  */
-export function authenticate(db: Db, req: IncomingMessage, now = Date.now()): AuthenticatedAdmin {
+export async function authenticate(db: Db, req: IncomingMessage, now = Date.now()): Promise<AuthenticatedAdmin> {
   const token = readCookie(req, SESSION_COOKIE);
   if (!token) throw new HttpError(401, 'auth_required', 'Connexion requise.');
 
-  const result = resolveSession(db, token, now);
+  const result = await resolveSession(db, token, now);
   if (!result.ok) {
     const message =
       result.reason === 'idle'
@@ -56,15 +56,15 @@ export function authenticate(db: Db, req: IncomingMessage, now = Date.now()): Au
     throw new HttpError(401, 'auth_required', message);
   }
 
-  const admin = findById(db, result.adminId);
+  const admin = await findById(db, result.adminId);
   if (!admin) throw new HttpError(401, 'auth_required', 'Connexion requise.');
 
   return {
     adminId: admin.id,
     email: admin.email,
     displayName: admin.display_name,
-    roles: rolesFor(db, admin.id),
-    permissions: permissionsFor(db, admin.id),
+    roles: await rolesFor(db, admin.id),
+    permissions: await permissionsFor(db, admin.id),
     sessionId: result.session.id,
   };
 }
@@ -97,8 +97,8 @@ export function assertCsrf(req: IncomingMessage): void {
 }
 
 /** État sain de la dépendance TOTP, utilisé par le tableau de bord. */
-export function totpStatus(db: Db, adminId: string): 'enrolled' | 'pending' | 'none' {
-  const row = db.get<{ confirmed_at: string | null }>(`SELECT confirmed_at FROM admin_totp WHERE admin_id = ?`, [adminId]);
+export async function totpStatus(db: Db, adminId: string): Promise<'enrolled' | 'pending' | 'none'> {
+  const row = await db.get<{ confirmed_at: string | null }>(`SELECT confirmed_at FROM admin_totp WHERE admin_id = ?`, [adminId]);
   if (!row) return 'none';
   return row.confirmed_at ? 'enrolled' : 'pending';
 }

@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck:server": "tsc -p tsconfig.server.json",
+    "typecheck:worker": "tsc -p tsconfig.worker.json",
     "test": "node --test --test-concurrency=1 tests/unit/*.test.mjs tests/api/*.test.mjs",
     "test:unit": "node --test tests/unit/*.test.mjs",
     "test:api": "node --test tests/api/*.test.mjs",
@@ -24,7 +25,8 @@
     "admin:reset-password": "node --env-file-if-exists=.env server/cli/admin-reset-password.ts",
     "admin:reset-totp": "node --env-file-if-exists=.env server/cli/admin-reset-totp.ts",
     "transfert": "node scripts/transfert-phase2.mjs",
-    "transfert:simulation": "node scripts/transfert-phase2.mjs --dry-run"
+    "transfert:simulation": "node scripts/transfert-phase2.mjs --dry-run",
+    "typecheck": "npm run typecheck:server && npm run typecheck:worker"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
@@ -38,6 +40,7 @@
     "tailwindcss": "^4.2.2"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
     "@eslint/js": "^9.39.1",
     "@types/node": "^24.10.1",
     "@types/qrcode": "^1.5.6",

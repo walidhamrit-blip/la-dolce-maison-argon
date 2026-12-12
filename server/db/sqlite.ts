@@ -11,6 +11,7 @@
  * identique a celle de D1.
  */
 import { DatabaseSync } from 'node:sqlite';
+import { migrate } from '../migrations.ts';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
@@ -44,7 +45,7 @@ function toChanges(output: SqliteRunOutput | undefined): number {
   return typeof value === 'number' ? value : Number(value ?? 0);
 }
 
-class SqliteDb implements Db {
+class SqliteDb implements FileBackedDb {
   readonly engine = 'sqlite';
   readonly path: string;
   readonly #db: DatabaseSync;
@@ -96,18 +97,40 @@ class SqliteDb implements Db {
     if (this.#batchDepth > 0) {
       throw new Error('Lot imbrique refuse : une seule unite de travail a la fois.');
     }
+
     this.#batchDepth += 1;
-    this.#db.exec('BEGIN IMMEDIATE');
+    // `inTransaction` distingue trois situations : BEGIN a echoue (rien a
+    // annuler), lot en cours (annulation necessaire), COMMIT deja passe.
+    let inTransaction = false;
     try {
+      this.#db.exec('BEGIN IMMEDIATE');
+      inTransaction = true;
       const results = list.map((statement) => this.#runSync(statement.sql, statement.params));
       this.#db.exec('COMMIT');
+      inTransaction = false;
       return results;
     } catch (error) {
-      this.#db.exec('ROLLBACK');
+      if (inTransaction) {
+        try {
+          this.#db.exec('ROLLBACK');
+        } catch {
+          // SQLite a deja annule la transaction (erreur fatale) : rien a faire.
+        }
+      }
       throw error;
     } finally {
       this.#batchDepth -= 1;
     }
+  }
+
+  /**
+   * Force l'ecriture du journal WAL dans le fichier principal.
+   * Capacite PROPRE au moteur fichier, hors contrat commun : D1 n'en a pas
+   * besoin, et un appelant generique ne doit pas en dependre.
+   */
+  async checkpoint(): Promise<void> {
+    if (this.#closed) return;
+    this.#db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 
   async close(): Promise<void> {
@@ -117,7 +140,35 @@ class SqliteDb implements Db {
   }
 }
 
+/** Capacites propres au moteur fichier, hors contrat commun. */
+export interface FileBackedDb extends Db {
+  readonly path: string;
+  checkpoint(): Promise<void>;
+}
+
 /** Ouvre une base SQLite asynchrone (fichier ou `:memory:`). */
-export function openSqliteDb(path: string): Db {
+export function openSqliteDb(path: string): FileBackedDb {
   return new SqliteDb(path);
+}
+
+/**
+ * Base en memoire deja migree — reservee aux tests et aux outils.
+ * Le nom est conserve depuis l'ancien adaptateur pour ne pas disperser les
+ * points d'entree ; seule la signature est asynchrone.
+ */
+export async function openMemoryDatabase(): Promise<FileBackedDb> {
+  const db = openSqliteDb(':memory:');
+  await migrate(db);
+  return db;
+}
+
+/**
+ * Ouvre une base locale et garantit le schema (migrations idempotentes).
+ * Reprend le comportement de l'ancien `openDatabase` sans le cacher : les
+ * commandes locales savent qu'elles ouvrent une base prete a l'emploi.
+ */
+export async function openMigratedDb(path: string): Promise<FileBackedDb> {
+  const db = openSqliteDb(path);
+  await migrate(db);
+  return db;
 }

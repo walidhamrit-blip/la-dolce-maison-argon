@@ -117,18 +117,28 @@ export async function applyMigrations(db, { bookkeeping = true } = {}) {
       )
       .run();
   }
+
   const applied = new Set();
   if (bookkeeping) {
     const rows = await db.prepare('SELECT name FROM d1_migrations').all();
     for (const row of rows.results ?? []) applied.add(row.name);
   }
+
   const executed = [];
   for (const name of listMigrationFiles()) {
     if (applied.has(name)) continue;
     const sql = readFileSync(join(MIGRATIONS_DIR, name), 'utf8');
-    await applySqlFile(db, sql);
+    const statements = splitStatements(sql);
     if (bookkeeping) {
-      await db.prepare('INSERT INTO d1_migrations (name) VALUES (?)').bind(name).run();
+      // ATOMICITE : le SQL de la migration ET l'ecriture au journal partent dans
+      // le MEME lot. Si une instruction echoue, rien n'est applique et le journal
+      // reste coherent — aucune migration partiellement enregistree.
+      await db.batch([
+        ...statements.map((statement) => db.prepare(statement)),
+        db.prepare('INSERT INTO d1_migrations (name) VALUES (?)').bind(name),
+      ]);
+    } else {
+      await db.batch(statements.map((statement) => db.prepare(statement)));
     }
     executed.push(name);
   }

@@ -20,9 +20,9 @@ async function main(): Promise<void> {
     throw error;
   }
 
-  const app = buildApp(config);
+  const app = await buildApp(config);
   const port = await app.listen();
-  const startup = describeStartup(config, app.db);
+  const startup = await describeStartup(config, app.db);
   app.logger.info('serveur prêt', { port, ...startup });
   console.log(`\n  La Dolce Maison — administration locale (Phase 1)`);
   console.log(`  http://localhost:${port}/api/health`);

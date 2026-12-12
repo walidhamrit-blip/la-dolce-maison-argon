@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { HttpError, type AppConfig } from './config.ts';
-import { openDatabase, type Db } from './db.ts';
+import type { Db } from './db/contract.ts';
+import { openSqliteDb } from './db/sqlite.ts';
 import { createLogger, type Logger } from './logger.ts';
 import { createEngine, type Route } from './http/router.ts';
 import { assertAllowedOrigin, corsHeaders, securityHeaders } from './http/security.ts';
@@ -16,7 +17,7 @@ import { systemRoutes } from './routes/system.ts';
 import { authRoutes } from './routes/auth.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { getSettings } from './repositories/settings.ts';
-import { appliedMigrations } from './migrations.ts';
+import { appliedMigrations, migrate } from './migrations.ts';
 
 export interface App {
   server: Server;
@@ -28,10 +29,13 @@ export interface App {
   close(): Promise<void>;
 }
 
-export function buildApp(config: AppConfig, options: { db?: Db } = {}): App {
+export async function buildApp(config: AppConfig, options: { db?: Db } = {}): Promise<App> {
   const logger = createLogger(config.logLevel);
   mkdirSync(config.dataDir, { recursive: true });
-  const db = options.db ?? openDatabase(join(config.dataDir, 'shop.db'));
+  const db = options.db ?? openSqliteDb(join(config.dataDir, 'shop.db'));
+  // Le schema est garanti a l'ouverture : l'executeur de migrations est
+  // desormais asynchrone, il ne peut donc plus etre appele en passant.
+  await migrate(db);
   const routes: Route[] = [...systemRoutes(db), ...authRoutes(db, config), ...adminRoutes(db, config)];
   const engine = createEngine(routes);
   const limiter = createRateLimiter(config.apiRateLimitPerMinute);
@@ -203,13 +207,13 @@ function normalizeError(error: unknown): {
 }
 
 /** Outils de diagnostic exposés au démarrage, jamais au navigateur. */
-export function describeStartup(config: AppConfig, db: Db): Record<string, unknown> {
-  const settings = getSettings(db);
+export async function describeStartup(config: AppConfig, db: Db): Promise<Record<string, unknown>> {
+  const settings = await getSettings(db);
   return {
     env: config.env,
     engine: db.engine,
     data_dir: config.dataDir,
-    migrations: appliedMigrations(db),
+    migrations: await appliedMigrations(db),
     demo: true,
     orders_enabled: settings.orders_enabled === 1,
     data_dir_present: existsSync(config.dataDir),

@@ -89,3 +89,13 @@ export function assertStatements(statements: BatchStatement[]): BatchStatement[]
   }
   return statements;
 }
+
+/** Identifiant SQL sur : refuse tout ce qui n'est pas un nom sur. */
+const SQL_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function id(name: string): string {
+  if (!SQL_IDENTIFIER.test(name)) {
+    throw new Error(`Identifiant SQL refusé : ${name}`);
+  }
+  return `"${name}"`;
+}

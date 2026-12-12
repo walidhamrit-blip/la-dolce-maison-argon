@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRateLimiter } from '../../server/http/rate-limit.ts';
 
-test('le limiteur bloque au-delà de la limite dans la fenêtre', () => {
+test('le limiteur bloque au-delà de la limite dans la fenêtre', async () => {
   const limiter = createRateLimiter(3, 60_000);
   assert.equal(limiter.hit('a'), true);
   assert.equal(limiter.hit('a'), true);

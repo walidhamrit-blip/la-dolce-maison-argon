@@ -7,7 +7,7 @@
  * d'authentification fonctionne réellement.
  */
 import { loadConfig } from '../config.ts';
-import { openDatabase } from '../db.ts';
+import { openMigratedDb } from '../db/sqlite.ts';
 import { createSecret, provisioningUri, verifyTotp, generateRecoveryCodes } from '../auth/totp.ts';
 import {
   findByEmail,
@@ -16,8 +16,7 @@ import {
   getTotp,
   confirmTotp,
   replaceRecoveryCodes,
-  permissionsFor,
-} from '../repositories/admin.ts';
+  permissionsFor, confirmTotpStatements, replaceRecoveryCodesStatements } from '../repositories/admin.ts';
 import { auditActor } from '../services/audit-helpers.ts';
 import { createInterface } from 'node:readline';
 
@@ -45,11 +44,11 @@ function ask(prompt: string): Promise<string> {
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const db = openDatabase(`${config.dataDir}/shop.db`);
+  const db = await openMigratedDb(`${config.dataDir}/shop.db`);
 
   try {
     const email = (await ask('Adresse e-mail du compte : ')).toLowerCase();
-    const admin = findByEmail(db, email);
+    const admin = await findByEmail(db, email);
     if (!admin) {
       console.error('Compte introuvable.');
       process.exitCode = 1;
@@ -62,7 +61,7 @@ async function main(): Promise<void> {
     }
     // Une double authentification déjà confirmée ne doit pas être écrasée par
     // mégarde : il faut une commande explicite pour la réinitialiser.
-    const existing = getTotp(db, admin.id);
+    const existing = await getTotp(db, admin.id);
     if (existing?.confirmed_at) {
       console.error('La double authentification de ce compte est déjà active.');
       console.error('Pour la réinitialiser, utilisez « npm run admin:reset-totp ».');
@@ -72,7 +71,7 @@ async function main(): Promise<void> {
 
     const secret = createSecret();
     const base32 = secret.base32;
-    saveTotpSecret(db, admin.id, base32, config.appSecret);
+    await saveTotpSecret(db, admin.id, base32, config.appSecret);
     const uri = provisioningUri(base32, admin.email);
 
     console.log('\n1. Ajoutez ce compte à votre application d’authentification :');
@@ -82,8 +81,8 @@ async function main(): Promise<void> {
     console.log('\n2. Saisissez maintenant le code à 6 chiffres affiché par l’application.\n');
 
     const code = await ask('Code de vérification : ');
-    const stored = readTotpSecret(db, admin.id, config.appSecret);
-    const row = getTotp(db, admin.id);
+    const stored = await readTotpSecret(db, admin.id, config.appSecret);
+    const row = await getTotp(db, admin.id);
     if (!stored || !row) throw new Error('Secret introuvable après enregistrement.');
 
     const result = verifyTotp(stored, admin.email, code, 0);
@@ -94,11 +93,12 @@ async function main(): Promise<void> {
     }
 
     const codes = generateRecoveryCodes(10);
-    db.transaction(() => {
-      confirmTotp(db, admin.id, result.step);
-      replaceRecoveryCodes(db, admin.id, codes);
-    });
-    auditActor(db, {
+    // Unite de travail atomique : confirmation TOTP + nouveaux codes, ou rien.
+    await db.batch([
+      ...confirmTotpStatements(admin.id, result.step),
+      ...replaceRecoveryCodesStatements(admin.id, codes),
+    ]);
+    await auditActor(db, {
       actorId: admin.id,
       actorLabel: admin.display_name,
       action: 'auth.totp_confirmed',
@@ -112,7 +112,7 @@ async function main(): Promise<void> {
     for (const c of codes) console.log('   ' + c);
     console.log('\nCes codes remplacent les précédents et ne seront plus jamais affichés.');
     console.log(
-      `Permissions du compte : ${[...permissionsFor(db, admin.id)].sort().join(', ')}\n`,
+      `Permissions du compte : ${[...(await permissionsFor(db, admin.id))].sort().join(', ')}\n`,
     );
   } finally {
     db.close();
